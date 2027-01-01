@@ -1,24 +1,38 @@
-import React, { useState, useEffect } from 'react';
-import { View, Text, StyleSheet, Pressable, ScrollView, useWindowDimensions, Platform, ActivityIndicator, TextInput, Alert, Modal } from 'react-native';
+import React, { useState, useEffect, useCallback } from 'react';
+import {
+  View,
+  Text,
+  StyleSheet,
+  Pressable,
+  ScrollView,
+  useWindowDimensions,
+  Platform,
+  ActivityIndicator,
+  TextInput,
+  Alert,
+  Modal,
+} from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { useRouter } from 'expo-router';
+import { useFocusEffect } from 'expo-router/react-navigation';
 import { API_URL } from '../config';
- import AsyncStorage from '../lib/storage';
+import AsyncStorage from '../lib/storage';
 import { getSocket } from '../lib/socket';
 
 // ---------------------------------------------------------------------------
 // Theme Colors
 // ---------------------------------------------------------------------------
 const COLORS = {
-  bgApp: "#F4F5F7",
-  brand: "#FF6659",
-  brandDark: "#E9564A",
-  brandTint: "#FFEDEC",
-  text: "#1A1B1F",
-  textMuted: "#6B7280",
-  white: "#FFFFFF",
-  border: "#E7E8EC",
-  success: "#2ECC71",
-  danger: "#FF5A52",
+  bgApp: '#F4F5F7',
+  brand: '#FF6659',
+  brandDark: '#E9564A',
+  brandTint: '#FFEDEC',
+  text: '#1A1B1F',
+  textMuted: '#6B7280',
+  white: '#FFFFFF',
+  border: '#E7E8EC',
+  success: '#2ECC71',
+  danger: '#FF5A52',
 };
 
 const radius = { sm: 8, md: 12, lg: 16, xl: 20, pill: 999 };
@@ -29,10 +43,10 @@ let PROVIDER_GOOGLE: any = undefined;
 let DateTimePickerNative: any = null;
 let Location: any = null;
 
-if (Platform.OS !== "web") {
+if (Platform.OS !== 'web') {
   try {
     // eslint-disable-next-line @typescript-eslint/no-var-requires
-    const Maps = require("react-native-maps");
+    const Maps = require('react-native-maps');
     MapView = Maps.default;
     Marker = Maps.Marker;
     Polyline = Maps.Polyline;
@@ -42,23 +56,21 @@ if (Platform.OS !== "web") {
   }
   try {
     // eslint-disable-next-line @typescript-eslint/no-var-requires
-    DateTimePickerNative = require("@react-native-community/datetimepicker").default;
+    DateTimePickerNative = require('@react-native-community/datetimepicker').default;
   } catch {
     // datetimepicker not installed — schedule modal falls back to text buttons
   }
   try {
     // eslint-disable-next-line @typescript-eslint/no-var-requires
-    Location = require("expo-location");
+    Location = require('expo-location');
   } catch {
     // expo-location not installed — live location tracking is skipped on native
   }
 }
 
-// Reverse-geocode a lat/lng into a short readable label.
-// Mirrors the Nominatim-on-web / reverseGeocodeAsync-on-native pattern used elsewhere in the app.
 async function reverseGeocodeCoords(latitude: number, longitude: number): Promise<string> {
   try {
-    if (Platform.OS === "web") {
+    if (Platform.OS === 'web') {
       const res = await fetch(
         `https://nominatim.openstreetmap.org/reverse?format=json&lat=${latitude}&lon=${longitude}`
       );
@@ -68,17 +80,17 @@ async function reverseGeocodeCoords(latitude: number, longitude: number): Promis
     if (Location) {
       const [place] = await Location.reverseGeocodeAsync({ latitude, longitude });
       if (place) {
-        return [place.name, place.street, place.city, place.region].filter(Boolean).join(", ");
+        return [place.name, place.street, place.city, place.region].filter(Boolean).join(', ');
       }
     }
   } catch (err) {
-    console.error("Reverse geocode failed", err);
+    console.error('Reverse geocode failed', err);
   }
   return `${latitude.toFixed(5)}, ${longitude.toFixed(5)}`;
 }
 
-type Place = { label: string;  latitude: number; longitude: number };
-type PlaceSuggestion = { label: string;  latitude: number; longitude: number };
+type Place = { label: string; latitude: number; longitude: number };
+
 function RouteMap({
   pickup,
   destination,
@@ -91,14 +103,6 @@ function RouteMap({
   showDriverRoute?: boolean;
 }) {
   const showDriver = !!driverLocation && !!showDriverRoute;
-
-  // Real, road-following geometry for each leg — straight-line coordinates
-  // only give an "as the crow flies" diagonal. Same OSRM public demo
-  // server used in Rider.tsx's map (free, no API key, but rate-limited —
-  // swap for Mapbox/Google Directions or a self-hosted OSRM in production).
-  // Two separate fetches because these are two independent legs: the ride
-  // itself (pickup → destination) and the driver's approach (driver's
-  // current location → pickup).
   const [rideRouteCoords, setRideRouteCoords] = useState<Place[]>([]);
   const [driverRouteCoords, setDriverRouteCoords] = useState<Place[]>([]);
 
@@ -112,16 +116,14 @@ function RouteMap({
       const data = await res.json();
       const coords = data?.routes?.[0]?.geometry?.coordinates;
       if (Array.isArray(coords) && coords.length > 0) {
-        // GeoJSON gives [lng, lat] — flip to {latitude, longitude}.
-        return coords.map(([lng, lat]: [number, number]) => ({ label: "", latitude: lat, longitude: lng }));
+        return coords.map(([lng, lat]: [number, number]) => ({ label: '', latitude: lat, longitude: lng }));
       }
     } catch (err) {
-      console.error("Failed to fetch route geometry, falling back to straight line", err);
+      console.error('Failed to fetch route geometry, falling back to straight line', err);
     }
-    return []; // empty = caller falls back to a straight line
+    return [];
   };
 
-  // Leg 1: the ride route (pickup → destination) — always shown.
   useEffect(() => {
     let cancelled = false;
     fetchRoute(pickup, destination).then((coords) => {
@@ -132,8 +134,6 @@ function RouteMap({
     };
   }, [pickup.latitude, pickup.longitude, destination.latitude, destination.longitude]);
 
-  // Leg 2: the driver's approach (driver's current location → pickup) —
-  // only relevant once a ride is accepted and we're actually showing it.
   useEffect(() => {
     if (!showDriver) {
       setDriverRouteCoords([]);
@@ -148,7 +148,7 @@ function RouteMap({
     };
   }, [showDriver, driverLocation?.latitude, driverLocation?.longitude, pickup.latitude, pickup.longitude]);
 
-  if (Platform.OS === "web") {
+  if (Platform.OS === 'web') {
     const centerLat = (pickup.latitude + destination.latitude) / 2;
     const centerLng = (pickup.longitude + destination.longitude) / 2;
     const html = `
@@ -169,30 +169,49 @@ function RouteMap({
             ? rideRouteCoords.map((c) => [c.latitude, c.longitude])
             : [[pickup.latitude, pickup.longitude], [destination.latitude, destination.longitude]]
         )}, {color:'#FF6659', weight:4}).addTo(map);
-        ${showDriver ? `
+        ${
+          showDriver
+            ? `
         L.marker([${driverLocation!.latitude}, ${driverLocation!.longitude}], {icon: pin('#3B82F6')}).addTo(map);
         L.polyline(${JSON.stringify(
           driverRouteCoords.length > 0
             ? driverRouteCoords.map((c) => [c.latitude, c.longitude])
             : [[driverLocation!.latitude, driverLocation!.longitude], [pickup.latitude, pickup.longitude]]
         )}, {color:'#3B82F6', weight:3, dashArray: '6,6'}).addTo(map);
-        ` : ""}
+        `
+            : ''
+        }
       </script>
       </body></html>
     `;
-    return <iframe title="map" srcDoc={html} style={{ border: 0, width: "100%", height: "100%" }} />;
+    return <iframe title="map" srcDoc={html} style={{ border: 0, width: '100%', height: '100%' }} />;
   }
 
-  if (!MapView) return <View style={{flex: 1, backgroundColor: '#eee', alignItems: 'center', justifyContent: 'center'}}><Text>Install react-native-maps</Text></View>;
+  if (!MapView) {
+    return (
+      <View style={{ flex: 1, backgroundColor: '#eee', alignItems: 'center', justifyContent: 'center' }}>
+        <Text>Install react-native-maps</Text>
+      </View>
+    );
+  }
 
   return (
     <MapView
       style={StyleSheet.absoluteFill}
       provider={PROVIDER_GOOGLE}
-      initialRegion={{ latitude: pickup.latitude, longitude: pickup.longitude, latitudeDelta: 0.08, longitudeDelta: 0.08 }}
+      initialRegion={{
+        latitude: pickup.latitude,
+        longitude: pickup.longitude,
+        latitudeDelta: 0.08,
+        longitudeDelta: 0.08,
+      }}
     >
-      <Marker coordinate={pickup}><View style={{ width: 16, height: 16, borderRadius: 8, backgroundColor: '#2ECC71', borderWidth: 3, borderColor: '#fff' }} /></Marker>
-      <Marker coordinate={destination}><View style={{ width: 16, height: 16, borderRadius: 8, backgroundColor: '#FF5A52', borderWidth: 3, borderColor: '#fff' }} /></Marker>
+      <Marker coordinate={pickup}>
+        <View style={{ width: 16, height: 16, borderRadius: 8, backgroundColor: '#2ECC71', borderWidth: 3, borderColor: '#fff' }} />
+      </Marker>
+      <Marker coordinate={destination}>
+        <View style={{ width: 16, height: 16, borderRadius: 8, backgroundColor: '#FF5A52', borderWidth: 3, borderColor: '#fff' }} />
+      </Marker>
       <Polyline
         coordinates={rideRouteCoords.length > 0 ? rideRouteCoords : [pickup, destination]}
         strokeColor="#FF6659"
@@ -214,7 +233,9 @@ function RouteMap({
     </MapView>
   );
 }
+
 export default function DriverDashboard() {
+  const router = useRouter();
   const { width } = useWindowDimensions();
   const isWide = width >= 980;
 
@@ -222,80 +243,116 @@ export default function DriverDashboard() {
   const [loadingProfile, setLoadingProfile] = useState(true);
   const [requests, setRequests] = useState<any[]>([]);
   const [activeRide, setActiveRide] = useState<any | null>(null);
+  const [activeSharedRides, setActiveSharedRides] = useState<any[]>([]);
 
-  // Driver's own live location — tracked continuously while the dashboard is
-  // open (mirrors "Online & Searching"), shown in the sidebar and, once a
-  // ride is accepted, as a blue dot + dashed route to pickup on the map.
   const [driverCoords, setDriverCoords] = useState<{ latitude: number; longitude: number } | null>(null);
   const [driverLocationLabel, setDriverLocationLabel] = useState<string>('Fetching location...');
 
-  // Pickup / drop-off handshake for the active ride.
   const [reachedPickup, setReachedPickup] = useState(false);
   const [codeInput, setCodeInput] = useState('');
   const [codeError, setCodeError] = useState('');
   const [codeVerified, setCodeVerified] = useState(false);
-   const [userId, setUserId] = useState<string | null>(null);
-  // Fetch real driver profile + go online on the socket
+  const [userId, setUserId] = useState<string | null>(null);
+
   const [chatVisible, setChatVisible] = useState(false);
-const [chatMessages, setChatMessages] = useState<{ id: string; text: string; sender: 'rider' | 'driver' }[]>([]);
-const chatPresets = ["I'm on my way", "I've arrived", "Running a few minutes late", "Okay, thanks"];
-const [cancelling, setCancelling] = useState(false);
-// A join request that has already been Allowed by every existing rider in
-// the active ride, and now needs the driver's final Accept/Decline.
-const [incomingJoinRequest, setIncomingJoinRequest] = useState<{
-  joinRequestId: string;
-  rideId: string;
+  const [chatMessages, setChatMessages] = useState<{ id: string; text: string; sender: 'rider' | 'driver' }[]>([]);
+  const chatPresets = ["I'm on my way", "I've arrived", 'Running a few minutes late', 'Okay, thanks'];
+  const [cancelling, setCancelling] = useState(false);
+
+  // Legacy solo-ride join request modal
+  const [incomingJoinRequest, setIncomingJoinRequest] = useState<{
+    joinRequestId: string;
+    rideId: string;
+    requesterName: string;
+    pickup: string;
+    destination: string;
+    seatsRequested: number;
+    price?: number | string;
+  } | null>(null);
+  const [joinDecisionSending, setJoinDecisionSending] = useState(false);
+
+  // Dynamic carpooling (shared_rides) join request modal — works for both
+  // first rider (driver-only approval) and subsequent riders (group approval)
+  const [sharedJoinRequest, setSharedJoinRequest] = useState<{
+    joinRequestId: string;
+  sharedRideId: string;
   requesterName: string;
   pickup: string;
   destination: string;
   seatsRequested: number;
-  price?: number | string;
-} | null>(null);
-const [joinDecisionSending, setJoinDecisionSending] = useState(false);
-const sendChatMessage = (text: string) => {
-  const trimmed = text.trim();
-  if (!trimmed || !activeRide) return;
-  setChatMessages((prev) => [...prev, { id: `${Date.now()}_local`, text: trimmed, sender: 'driver' }]);
-  getSocket().emit('send_message', {
-    requestId: activeRide.id,
-    riderId: activeRide.riderId,
-    driverId: userId,
-    sender: 'driver',
-    text: trimmed,
-  });
-};
+  requiresGroupApproval?: boolean;
+  requestType?: 'JOIN' | 'ROUTE_EXTENSION';
+  } | null>(null);
+  const [sharedDecisionSending, setSharedDecisionSending] = useState(false);
+  const [passengerCodeInputs, setPassengerCodeInputs] = useState<Record<string, string>>({});
+  const [passengerCodeErrors, setPassengerCodeErrors] = useState<Record<string, string>>({});
 
-// Listen for the rider's messages for whichever ride is currently active.
-useEffect(() => {
-  const socket = getSocket();
-  const handleReceive = (message: any) => {
-    if (message.sender !== 'rider') return;
-    if (!activeRide || String(message.requestId) !== String(activeRide.id)) return;
-    setChatMessages((prev) => [...prev, { id: message.id, text: message.text, sender: 'rider' }]);
-  };
-  socket.on('receive_message', handleReceive);
-  return () => {
-    socket.off('receive_message', handleReceive);
-  };
-}, [activeRide?.id]); 
+  // Fetch active driver-initiated shared rides
+  const fetchActiveSharedRides = useCallback(async (uid: string | null) => {
+    if (!uid) return;
+    try {
+      const res = await fetch(`${API_URL}/rides/driver/active-shared/${uid}`);
+      if (res.ok) {
+        const data = await res.json();
+        setActiveSharedRides(Array.isArray(data) ? data : []);
+      }
+    } catch (err) {
+      console.error('Failed to fetch active shared rides', err);
+    }
+  }, []);
+  const [pendingRiderSharedRides, setPendingRiderSharedRides] = useState<any[]>([]);
 
-// Start with a clean thread each time a new ride becomes active.
-useEffect(() => {
-  setChatMessages([]);
-}, [activeRide?.id]);
+const fetchPendingRiderSharedRides = useCallback(async () => {
+  try {
+    const res = await fetch(`${API_URL}/rides/driver/pending-rider-shared`);
+    if (res.ok) {
+      const data = await res.json();
+      setPendingRiderSharedRides(Array.isArray(data) ? data : []);
+    }
+  } catch (err) {
+    console.error('Failed to fetch pending rider shared rides', err);
+  }
+}, []);
+  
+  // Re-fetch when returning from /startSharedRide
+  useFocusEffect(
+  useCallback(() => {
+    if (userId) fetchActiveSharedRides(userId);
+    fetchPendingRiderSharedRides(); // add this
+  }, [userId, fetchActiveSharedRides, fetchPendingRiderSharedRides])
+);
+
+  const sendChatMessage = (text: string) => {
+    const trimmed = text.trim();
+    if (!trimmed || !activeRide) return;
+    setChatMessages((prev) => [...prev, { id: `${Date.now()}_local`, text: trimmed, sender: 'driver' }]);
+    getSocket().emit('send_message', {
+      requestId: activeRide.id,
+      riderId: activeRide.riderId,
+      driverId: userId,
+      sender: 'driver',
+      text: trimmed,
+    });
+  };
+
   useEffect(() => {
-    // Grab the (singleton) socket and define every handler SYNCHRONOUSLY,
-    // before any `await`. Previously `socket` and `registerOnline` were only
-    // assigned after `await AsyncStorage.getItem(...)`, which meant that if
-    // this effect ever ran twice in a row before that await resolved (React
-    // double-invoking effects in dev, Fast Refresh, a remount from
-    // navigation, etc.), the FIRST run's cleanup fired while `socket` was
-    // still undefined — `socket?.off(...)` silently did nothing — and the
-    // first run's async function then attached its listeners late, with no
-    // way left to ever remove them. That left duplicate 'incoming_request'
-    // listeners permanently stacked on the shared socket, so every ride
-    // request rendered twice. Using a stable `cancelled` flag + named
-    // handlers fixes this regardless of remount timing.
+    const socket = getSocket();
+    const handleReceive = (message: any) => {
+      if (message.sender !== 'rider') return;
+      if (!activeRide || String(message.requestId) !== String(activeRide.id)) return;
+      setChatMessages((prev) => [...prev, { id: message.id, text: message.text, sender: 'rider' }]);
+    };
+    socket.on('receive_message', handleReceive);
+    return () => {
+      socket.off('receive_message', handleReceive);
+    };
+  }, [activeRide?.id]);
+
+  useEffect(() => {
+    setChatMessages([]);
+  }, [activeRide?.id]);
+
+  useEffect(() => {
     const socket = getSocket();
     let uid: string | null = null;
     let cancelled = false;
@@ -312,18 +369,14 @@ useEffect(() => {
       }
     };
 
-  const registerOnline = () => {
-  if (!uid) return;
-  socket.emit('driver_online', { userId: uid });
-  syncPendingRequests();   // <-- full REST refetch, every single reconnect
-};
-
-
+    const registerOnline = () => {
+      if (!uid) return;
+      socket.emit('driver_online', { userId: uid });
+      syncPendingRequests();
+    };
 
     const handleIncoming = (req: any) => {
       console.log('📩 incoming_request received:', req);
-      // Defensive de-dupe: never add the same request id twice, even if a
-      // duplicate event slips through.
       setRequests((prev) => (prev.some((r) => String(r.id) === String(req.id)) ? prev : [req, ...prev]));
     };
 
@@ -341,9 +394,6 @@ useEffect(() => {
       setRequests((prev) => prev.filter((r) => String(r.id) !== String(id)));
     };
 
-    // A brand-new rider wants to join a ride that's already underway, and
-    // every existing rider in that car has already tapped "Allow" — now it's
-    // the driver's turn to make the final call.
     const handleJoinRequestIncoming = (req: any) => {
       console.log('📩 join_request_incoming received:', req);
       setIncomingJoinRequest({
@@ -357,30 +407,58 @@ useEffect(() => {
       });
     };
 
-    // The request was resolved some other way (e.g. it timed out, or — in a
-    // multi-device edge case — got closed already) before the driver acted.
     const handleJoinRequestClosed = ({ joinRequestId }: any) => {
       setIncomingJoinRequest((prev) =>
         prev && String(prev.joinRequestId) === String(joinRequestId) ? null : prev
       );
     };
 
-    socket.on('connect', registerOnline); // fires on first connect AND every reconnect
+    const handleSharedJoinIncoming = (req: any) => {
+      console.log('📩 shared_join_request_incoming:', req);
+      setSharedJoinRequest({
+        joinRequestId: String(req.joinRequestId),
+        sharedRideId: String(req.sharedRideId),
+        requesterName: req.requesterName ?? 'A rider',
+        pickup: req.pickup ?? '—',
+        destination: req.destination ?? '—',
+        seatsRequested: Number(req.seatsRequested) || 1,
+        requiresGroupApproval: !!req.requiresGroupApproval,
+      });
+    };
+
+    const handleSharedJoinClosed = ({ joinRequestId }: any) => {
+      setSharedJoinRequest((prev) =>
+        prev && String(prev.joinRequestId) === String(joinRequestId) ? null : prev
+      );
+    };
+
+    const handleSharedRideUpdated = () => {
+      if (uid) fetchActiveSharedRides(uid);
+    };
+
+    socket.on('connect', registerOnline);
     socket.on('incoming_request', handleIncoming);
     socket.on('ride_unavailable', handleUnavailable);
     socket.on('request_taken', handleTaken);
     socket.on('join_request_incoming', handleJoinRequestIncoming);
     socket.on('join_request_closed', handleJoinRequestClosed);
+    socket.on('shared_join_request_incoming', handleSharedJoinIncoming);
+    socket.on('shared_join_request_closed', handleSharedJoinClosed);
+    socket.on('shared_ride_updated', handleSharedRideUpdated);
+    socket.on('rider_shared_ride_pending', fetchPendingRiderSharedRides);
+    socket.on('rider_shared_ride_closed', fetchPendingRiderSharedRides);
 
     (async () => {
       const storedUid = await AsyncStorage.getItem('userId');
       if (cancelled) return;
       if (!storedUid) {
-        setLoadingProfile(false);   // stop the spinner even with no session
+        setLoadingProfile(false);
         return;
       }
       uid = storedUid;
       setUserId(storedUid);
+      fetchActiveSharedRides(storedUid);
+      fetchPendingRiderSharedRides();
       try {
         const res = await fetch(`${API_URL}/driver/driver-details/${storedUid}`);
         const data = await res.json();
@@ -402,10 +480,14 @@ useEffect(() => {
       socket.off('request_taken', handleTaken);
       socket.off('join_request_incoming', handleJoinRequestIncoming);
       socket.off('join_request_closed', handleJoinRequestClosed);
+      socket.off('shared_join_request_incoming', handleSharedJoinIncoming);
+      socket.off('shared_join_request_closed', handleSharedJoinClosed);
+      socket.off('shared_ride_updated', handleSharedRideUpdated);
+      socket.off('rider_shared_ride_pending', fetchPendingRiderSharedRides);
+      socket.off('rider_shared_ride_closed', fetchPendingRiderSharedRides);
     };
-  }, []);
+  }, [fetchActiveSharedRides, fetchPendingRiderSharedRides]);
 
-  // Track the driver's live location the whole time they're online.
   useEffect(() => {
     let cancelled = false;
     let webWatchId: number | null = null;
@@ -424,7 +506,7 @@ useEffect(() => {
         if (!navigator.geolocation) {
           setDriverLocationLabel('Location unavailable');
           return;
-                }
+        }
         webWatchId = navigator.geolocation.watchPosition(
           (pos) => handlePosition(pos.coords.latitude, pos.coords.longitude),
           (err) => {
@@ -459,29 +541,29 @@ useEffect(() => {
 
   const handleAccept = (ride: any) => {
     if (!userId) {
-    Alert.alert('Not ready yet', 'Your driver session is still loading — please wait a moment and try again.');
-    return;
-  }
-  getSocket().emit(
-    'accept_ride',
-    { requestId: ride.id, riderId: ride.riderId, driverUserId: userId, driver: profile },
-    (res: any) => {
-      if (res?.ok) {
-        setActiveRide(ride);
-        setReachedPickup(false);
-        setCodeInput('');
-        setCodeError('');
-        setCodeVerified(false);
-        setRequests((prev) => prev.filter((r) => r.id !== ride.id));
-      } else {
-        Alert.alert('Could not accept ride', res?.error ?? 'Please try again.');
-        setRequests((prev) => prev.filter((r) => r.id !== ride.id));
-      }
+      Alert.alert('Not ready yet', 'Your driver session is still loading — please wait a moment and try again.');
+      return;
     }
-  );
-};
+    getSocket().emit(
+      'accept_ride',
+      { requestId: ride.id, riderId: ride.riderId, driverUserId: userId, driver: profile },
+      (res: any) => {
+        if (res?.ok) {
+          setActiveRide(ride);
+          setReachedPickup(false);
+          setCodeInput('');
+          setCodeError('');
+          setCodeVerified(false);
+          setRequests((prev) => prev.filter((r) => r.id !== ride.id));
+        } else {
+          Alert.alert('Could not accept ride', res?.error ?? 'Please try again.');
+          setRequests((prev) => prev.filter((r) => r.id !== ride.id));
+        }
+      }
+    );
+  };
 
-    const handleDecline = (rideId: string) => {
+  const handleDecline = (rideId: string) => {
     getSocket().emit('cancel_ride_request', { requestId: rideId });
     setRequests((prev) => prev.filter((r) => r.id !== rideId));
   };
@@ -504,56 +586,125 @@ useEffect(() => {
     );
   };
 
-   const performCancelRide = () => {
-  if (!activeRide) return;
-  if (!userId) {
-    Alert.alert('Not ready yet', 'Your driver session is still loading — please wait a moment and try again.');
-    return;
-  }
-  setCancelling(true);
-  getSocket().emit(
-    'cancel_ride',
-    { requestId: activeRide.id, driverUserId: userId, riderId: activeRide.riderId },
-    (res: any) => {
-       setCancelling(false);
-      if (res?.ok) {
-        setActiveRide(null);
-        setReachedPickup(false);
-        setCodeInput('');
-        setCodeError('');
-        setCodeVerified(false);
-      } else {
-        Alert.alert('Could not cancel ride', res?.error ?? 'Please try again.');
+  const respondToSharedJoinRequest = (decision: 'allow' | 'deny') => {
+    if (!sharedJoinRequest || !userId || sharedDecisionSending) return;
+    setSharedDecisionSending(true);
+
+    getSocket().emit(
+      'shared_ride_join_respond',
+      {
+        joinRequestId: Number(sharedJoinRequest.joinRequestId),
+        approverId: Number(userId),
+        decision,
+      },
+      (res: any) => {
+        setSharedDecisionSending(false);
+        if (!res?.ok) {
+          Alert.alert('Could not process request', res?.error ?? 'Please try again.');
+          return;
+        }
+        setSharedJoinRequest(null);
+        if (res.status === 'approved') {
+          fetchActiveSharedRides(userId);
+        }
       }
+    );
+  };
+
+  const performCancelRide = () => {
+    if (!activeRide) return;
+    if (!userId) {
+      Alert.alert('Not ready yet', 'Your driver session is still loading — please wait a moment and try again.');
+      return;
     }
-  );
-};
+    setCancelling(true);
+    getSocket().emit(
+      'cancel_ride',
+      { requestId: activeRide.id, driverUserId: userId, riderId: activeRide.riderId },
+      (res: any) => {
+        setCancelling(false);
+        if (res?.ok) {
+          setActiveRide(null);
+          setReachedPickup(false);
+          setCodeInput('');
+          setCodeError('');
+          setCodeVerified(false);
+        } else {
+          Alert.alert('Could not cancel ride', res?.error ?? 'Please try again.');
+        }
+      }
+    );
+  };
+
   const handleCancelRide = () => {
-  if (!activeRide) return;
+    if (!activeRide) return;
 
-  if (Platform.OS === 'web') {
-    if (window.confirm('Cancel this ride? The rider will be notified that you canceled.')) {
-      performCancelRide();
+    if (Platform.OS === 'web') {
+      if (window.confirm('Cancel this ride? The rider will be notified that you canceled.')) {
+        performCancelRide();
+      }
+      return;
     }
-    return;
-  }
 
-  Alert.alert(
-    'Cancel this ride?',
-    'The rider will be notified that you canceled.',
-    [
+    Alert.alert('Cancel this ride?', 'The rider will be notified that you canceled.', [
       { text: 'Keep ride', style: 'cancel' },
       { text: 'Cancel ride', style: 'destructive', onPress: performCancelRide },
-    ]
-  );
-};
-  // No client-side seat filtering needed — the server only ever sends
-  // requests that already fit this driver's seats.
+    ]);
+  };
+
   const eligibleRequests = requests;
 
-  // ---------------------------------------------------------------------------
-  // Sidebar Component
-  // ---------------------------------------------------------------------------
+  const emitPassengerAction = (
+    event: string,
+    payload: Record<string, any>,
+    onSuccess?: () => void,
+    errorKey?: string
+  ) => {
+    getSocket().emit(event, payload, (res: any) => {
+      if (!res?.ok) {
+        if (errorKey) {
+          setPassengerCodeErrors((prev) => ({ ...prev, [errorKey]: res?.error || 'Action failed.' }));
+        } else {
+          Alert.alert('Action failed', res?.error ?? 'Please try again.');
+        }
+        return;
+      }
+      if (errorKey) {
+        setPassengerCodeErrors((prev) => ({ ...prev, [errorKey]: '' }));
+      }
+      onSuccess?.();
+      if (userId) fetchActiveSharedRides(userId);
+    });
+  };
+  
+  const handleCancelSharedRide = (sharedRideId: number | string) => {
+    const executeCancel = () => {
+      getSocket().emit(
+        'cancel_shared_ride',
+        { sharedRideId: Number(sharedRideId), driverUserId: userId },
+        (res: any) => {
+          if (!res?.ok) {
+            Alert.alert('Could not cancel ride', res?.error ?? 'Please try again.');
+            return;
+          }
+          if (userId) fetchActiveSharedRides(userId);
+        }
+      );
+    };
+
+    if (Platform.OS === 'web') {
+      if (window.confirm('Cancel this shared ride? Any waiting riders will be notified.')) {
+        executeCancel();
+      }
+      return;
+    }
+
+    Alert.alert('Cancel this shared ride?', 'Any waiting riders will be notified.', [
+      { text: 'Keep ride', style: 'cancel' },
+      { text: 'Cancel ride', style: 'destructive', onPress: executeCancel },
+    ]);
+  };
+
   const Sidebar = () => {
     if (loadingProfile) {
       return (
@@ -565,7 +716,9 @@ useEffect(() => {
     if (!profile) {
       return (
         <View style={[styles.sidebar, !isWide && styles.sidebarMobile]}>
-          <Text style={styles.detailValue}>No vehicle details found. Please complete your driver registration.</Text>
+          <Text style={styles.detailValue}>
+            No vehicle details found. Please complete your driver registration.
+          </Text>
         </View>
       );
     }
@@ -585,7 +738,9 @@ useEffect(() => {
 
         <View style={styles.locationBlock}>
           <Ionicons name="navigate-outline" size={16} color={COLORS.brand} />
-          <Text style={styles.locationBlockText} numberOfLines={3}>{driverLocationLabel}</Text>
+          <Text style={styles.locationBlockText} numberOfLines={3}>
+            {driverLocationLabel}
+          </Text>
         </View>
 
         <View style={styles.sidebarSection}>
@@ -619,11 +774,60 @@ useEffect(() => {
     );
   };
 
-  // ---------------------------------------------------------------------------
-  // Main render
-  // ---------------------------------------------------------------------------
   return (
     <View style={styles.root}>
+      {/* Global modal for driver-initiated shared_rides join requests */}
+      <Modal visible={!!sharedJoinRequest} animationType="fade" transparent>
+        <View style={styles.modalOverlay}>
+          <View style={styles.chatSheet}>
+            <View style={styles.chatHeader}>
+              <Text style={styles.chatTitle}>
+  {sharedJoinRequest?.requestType === 'ROUTE_EXTENSION'
+    ? `${sharedJoinRequest.requesterName} wants to join & extend destination`
+    : sharedJoinRequest?.requiresGroupApproval
+    ? 'New rider wants to join (Group Approval)'
+    : 'First rider wants to join'}
+</Text>
+            </View>
+            <View style={{ padding: 24, gap: 10 }}>
+              <Text style={{ fontSize: 16, fontWeight: '700', color: COLORS.text }}>
+                {sharedJoinRequest?.requesterName}
+              </Text>
+              <Text style={{ fontSize: 13.5, color: COLORS.textMuted, lineHeight: 20 }}>
+                Pickup: {sharedJoinRequest?.pickup}
+                {'\n'}
+                Drop-off: {sharedJoinRequest?.destination}
+                {'\n'}
+                Seats requested: {sharedJoinRequest?.seatsRequested}
+              </Text>
+              <Text style={{ fontSize: 12, color: COLORS.textMuted }}>
+                {sharedJoinRequest?.requiresGroupApproval
+                  ? 'Requires approval from you and all currently onboard passengers.'
+                  : 'You are the only approver for the first rider.'}
+              </Text>
+              <View style={styles.actionRow}>
+                <Pressable
+                  style={styles.declineBtn}
+                  disabled={sharedDecisionSending}
+                  onPress={() => respondToSharedJoinRequest('deny')}
+                >
+                  <Text style={styles.declineText}>Decline</Text>
+                </Pressable>
+                <Pressable
+                  style={styles.acceptBtn}
+                  disabled={sharedDecisionSending}
+                  onPress={() => respondToSharedJoinRequest('allow')}
+                >
+                  <Text style={styles.acceptText}>
+                    {sharedDecisionSending ? 'Saving...' : 'Accept Ride'}
+                  </Text>
+                </Pressable>
+              </View>
+            </View>
+          </View>
+        </View>
+      </Modal>
+
       {isWide && <Sidebar />}
 
       <ScrollView contentContainerStyle={styles.mainContent} showsVerticalScrollIndicator={false}>
@@ -632,100 +836,119 @@ useEffect(() => {
         {activeRide ? (
           <View style={styles.activeRideCard}>
             <View style={styles.activeHeader}>
-  <Text style={styles.activeTitle}>Current Trip</Text>
-  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-    <View style={styles.badge}>
-      <Text style={styles.badgeText}>En route to pickup</Text>
-    </View>
-    <Pressable style={styles.chatIconBtn} onPress={() => setChatVisible(true)}>
-      <Ionicons name="chatbubble-ellipses" size={18} color={COLORS.brand} />
-    </Pressable>
-  </View>
-</View>
-{/* Final approve/decline for a rider who wants to join this active ride —
-    only shown once every existing passenger has already said Allow. */}
-<Modal visible={!!incomingJoinRequest} animationType="fade" transparent>
-  <View style={styles.modalOverlay}>
-    <View style={styles.chatSheet}>
-      <View style={styles.chatHeader}>
-        <Text style={styles.chatTitle}>New rider wants to join</Text>
-      </View>
-      <View style={{ padding: 24, gap: 8 }}>
-        <Text style={{ fontSize: 16, fontWeight: '700', color: COLORS.text }}>
-          {incomingJoinRequest?.requesterName}
-        </Text>
-        <Text style={{ fontSize: 13.5, color: COLORS.textMuted, lineHeight: 20 }}>
-          Pickup: {incomingJoinRequest?.pickup}{'\n'}
-          Drop-off: {incomingJoinRequest?.destination}{'\n'}
-          Seats requested: {incomingJoinRequest?.seatsRequested}
-          {incomingJoinRequest?.price ? `\nFare: ₹${incomingJoinRequest.price}` : ''}
-        </Text>
-        <Text style={{ fontSize: 12, color: COLORS.textMuted, marginTop: 4 }}>
-          All current passengers have already agreed — this is the final call.
-        </Text>
-        <View style={styles.actionRow}>
-          <Pressable style={styles.declineBtn} disabled={joinDecisionSending} onPress={() => respondToJoinRequest('deny')}>
-            <Text style={styles.declineText}>Decline</Text>
-          </Pressable>
-          <Pressable style={styles.acceptBtn} disabled={joinDecisionSending} onPress={() => respondToJoinRequest('allow')}>
-            <Text style={styles.acceptText}>Accept</Text>
-          </Pressable>
-        </View>
-      </View>
-    </View>
-  </View>
-</Modal>
-
-<Modal visible={chatVisible} animationType="slide" transparent>
-  <View style={styles.modalOverlay}>
-    <View style={styles.chatSheet}>
-      <View style={styles.chatHeader}>
-        <Text style={styles.chatTitle}>Chat with rider</Text>
-        <Pressable onPress={() => setChatVisible(false)}>
-          <Ionicons name="close" size={24} color={COLORS.text} />
-        </Pressable>
-      </View>
-
-      <ScrollView contentContainerStyle={styles.chatScroll}>
-        {chatMessages.length === 0 ? (
-          <Text style={styles.emptyChat}>No messages yet. Send a quick reply below.</Text>
-        ) : (
-          chatMessages.map((msg) => (
-            <View key={msg.id} style={[styles.messageBubble, msg.sender === 'driver' ? styles.msgDriverSelf : styles.msgRiderIncoming]}>
-              <Text style={[styles.messageText, msg.sender === 'driver' && { color: '#fff' }]}>{msg.text}</Text>
+              <Text style={styles.activeTitle}>Current Trip</Text>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+                <View style={styles.badge}>
+                  <Text style={styles.badgeText}>En route to pickup</Text>
+                </View>
+                <Pressable style={styles.chatIconBtn} onPress={() => setChatVisible(true)}>
+                  <Ionicons name="chatbubble-ellipses" size={18} color={COLORS.brand} />
+                </Pressable>
+              </View>
             </View>
-          ))
-        )}
-      </ScrollView>
 
-      <View style={styles.quickReplyScrollWrap}>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.quickReplyRow}>
-          {chatPresets.map((preset, index) => (
-            <Pressable key={index} style={styles.quickReplyBtn} onPress={() => sendChatMessage(preset)}>
-              <Text style={styles.quickReplyText}>{preset}</Text>
-            </Pressable>
-          ))}
-        </ScrollView>
-      </View>
-    </View>
-  </View>
-</Modal>
+            <Modal visible={!!incomingJoinRequest} animationType="fade" transparent>
+              <View style={styles.modalOverlay}>
+                <View style={styles.chatSheet}>
+                  <View style={styles.chatHeader}>
+                    <Text style={styles.chatTitle}>New rider wants to join</Text>
+                  </View>
+                  <View style={{ padding: 24, gap: 8 }}>
+                    <Text style={{ fontSize: 16, fontWeight: '700', color: COLORS.text }}>
+                      {incomingJoinRequest?.requesterName}
+                    </Text>
+                    <Text style={{ fontSize: 13.5, color: COLORS.textMuted, lineHeight: 20 }}>
+                      Pickup: {incomingJoinRequest?.pickup}
+                      {'\n'}
+                      Drop-off: {incomingJoinRequest?.destination}
+                      {'\n'}
+                      Seats requested: {incomingJoinRequest?.seatsRequested}
+                      {incomingJoinRequest?.price ? `\nFare: ₹${incomingJoinRequest.price}` : ''}
+                    </Text>
+                    <Text style={{ fontSize: 12, color: COLORS.textMuted, marginTop: 4 }}>
+                      All current passengers have already agreed — this is the final call.
+                    </Text>
+                    <View style={styles.actionRow}>
+                      <Pressable
+                        style={styles.declineBtn}
+                        disabled={joinDecisionSending}
+                        onPress={() => respondToJoinRequest('deny')}
+                      >
+                        <Text style={styles.declineText}>Decline</Text>
+                      </Pressable>
+                      <Pressable
+                        style={styles.acceptBtn}
+                        disabled={joinDecisionSending}
+                        onPress={() => respondToJoinRequest('allow')}
+                      >
+                        <Text style={styles.acceptText}>Accept</Text>
+                      </Pressable>
+                    </View>
+                  </View>
+                </View>
+              </View>
+            </Modal>
+
+            <Modal visible={chatVisible} animationType="slide" transparent>
+              <View style={styles.modalOverlay}>
+                <View style={styles.chatSheet}>
+                  <View style={styles.chatHeader}>
+                    <Text style={styles.chatTitle}>Chat with rider</Text>
+                    <Pressable onPress={() => setChatVisible(false)}>
+                      <Ionicons name="close" size={24} color={COLORS.text} />
+                    </Pressable>
+                  </View>
+
+                  <ScrollView contentContainerStyle={styles.chatScroll}>
+                    {chatMessages.length === 0 ? (
+                      <Text style={styles.emptyChat}>No messages yet. Send a quick reply below.</Text>
+                    ) : (
+                      chatMessages.map((msg) => (
+                        <View
+                          key={msg.id}
+                          style={[
+                            styles.messageBubble,
+                            msg.sender === 'driver' ? styles.msgDriverSelf : styles.msgRiderIncoming,
+                          ]}
+                        >
+                          <Text style={[styles.messageText, msg.sender === 'driver' && { color: '#fff' }]}>
+                            {msg.text}
+                          </Text>
+                        </View>
+                      ))
+                    )}
+                  </ScrollView>
+
+                  <View style={styles.quickReplyScrollWrap}>
+                    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.quickReplyRow}>
+                      {chatPresets.map((preset, index) => (
+                        <Pressable key={index} style={styles.quickReplyBtn} onPress={() => sendChatMessage(preset)}>
+                          <Text style={styles.quickReplyText}>{preset}</Text>
+                        </Pressable>
+                      ))}
+                    </ScrollView>
+                  </View>
+                </View>
+              </View>
+            </Modal>
+
             <View style={{ height: 300, borderRadius: 12, overflow: 'hidden', marginBottom: 16 }}>
               <RouteMap
-  pickup={{
-    label: activeRide.pickup.label,
-    latitude: activeRide.pickupCoords.latitude,
-    longitude: activeRide.pickupCoords.longitude,
-  }}
-  destination={{
-    label: activeRide.destination.label,
-    latitude: activeRide.destinationCoords.latitude,
-    longitude: activeRide.destinationCoords.longitude,
-  }}
-  driverLocation={driverCoords}
-  showDriverRoute={!reachedPickup}
-/>
-               </View>
+                pickup={{
+                  label: activeRide.pickup.label,
+                  latitude: activeRide.pickupCoords.latitude,
+                  longitude: activeRide.pickupCoords.longitude,
+                }}
+                destination={{
+                  label: activeRide.destination.label,
+                  latitude: activeRide.destinationCoords.latitude,
+                  longitude: activeRide.destinationCoords.longitude,
+                }}
+                driverLocation={driverCoords}
+                showDriverRoute={!reachedPickup}
+              />
+            </View>
+
             <View style={styles.routeBox}>
               <View style={styles.locationRow}>
                 <View style={[styles.dot, { backgroundColor: COLORS.success }]} />
@@ -738,7 +961,7 @@ useEffect(() => {
               </View>
             </View>
 
-                        {!reachedPickup ? (
+            {!reachedPickup ? (
               <View style={styles.actionRow}>
                 <Pressable style={[styles.cancelBtn, styles.actionRowBtn]} onPress={handleCancelRide}>
                   <Text style={styles.cancelText}>Cancel Ride</Text>
@@ -748,21 +971,21 @@ useEffect(() => {
                   onPress={() => {
                     setReachedPickup(true);
                     getSocket().emit(
-                      'ride_reached_pickup', 
+                      'ride_reached_pickup',
                       { requestId: activeRide.id, driverUserId: userId },
-                    (res: any) => {
-          if (res?.ok) {
-            setReachedPickup(true);
-          } else {
-            Alert.alert('Could not update ride', res?.error ?? 'Please try again.');
-          }
-        }
+                      (res: any) => {
+                        if (res?.ok) {
+                          setReachedPickup(true);
+                        } else {
+                          Alert.alert('Could not update ride', res?.error ?? 'Please try again.');
+                        }
+                      }
                     );
                   }}
                 >
                   <Text style={styles.completeText}>Reached Pickup Location</Text>
                 </Pressable>
-              </View> 
+              </View>
             ) : !codeVerified ? (
               <View style={styles.codeBox}>
                 <Text style={styles.codeLabel}>Ask the rider for their ride code</Text>
@@ -772,31 +995,34 @@ useEffect(() => {
                   placeholderTextColor={COLORS.textMuted}
                   autoCapitalize="characters"
                   value={codeInput}
-                  onChangeText={(t) => { setCodeInput(t); setCodeError(''); }}
+                  onChangeText={(t) => {
+                    setCodeInput(t);
+                    setCodeError('');
+                  }}
                 />
                 {!!codeError && <Text style={styles.codeError}>{codeError}</Text>}
                 <Pressable
                   style={styles.completeBtn}
-                 onPress={() => {
-  const expected = String(activeRide?.rideCode || '').trim().toUpperCase();
-  const entered = codeInput.trim().toUpperCase();
-  if (expected.length > 0 && entered === expected) {
-    getSocket().emit(
-      'ride_code_verified',
-      { requestId: activeRide.id, driverUserId: userId },
-      (res: any) => {
-        if (res?.ok) {
-          setCodeVerified(true);
-          setCodeError('');
-        } else {
-          setCodeError(res?.error ?? 'Could not verify — try again.');
-        }
-      }
-    );
-  } else {
-    setCodeError("That code doesn't match. Ask the rider to double-check.");
-  }
-}}
+                  onPress={() => {
+                    const expected = String(activeRide?.rideCode || '').trim().toUpperCase();
+                    const entered = codeInput.trim().toUpperCase();
+                    if (expected.length > 0 && entered === expected) {
+                      getSocket().emit(
+                        'ride_code_verified',
+                        { requestId: activeRide.id, driverUserId: userId },
+                        (res: any) => {
+                          if (res?.ok) {
+                            setCodeVerified(true);
+                            setCodeError('');
+                          } else {
+                            setCodeError(res?.error ?? 'Could not verify — try again.');
+                          }
+                        }
+                      );
+                    } else {
+                      setCodeError("That code doesn't match. Ask the rider to double-check.");
+                    }
+                  }}
                 >
                   <Text style={styles.completeText}>Verify Code</Text>
                 </Pressable>
@@ -805,21 +1031,21 @@ useEffect(() => {
               <Pressable
                 style={styles.completeBtn}
                 onPress={() => {
-  getSocket().emit(
-    'ride_completed',
-    { requestId: activeRide.id, driverUserId: userId, riderId: activeRide.riderId },
-    (res: any) => {
-      if (res?.ok) {
-        setActiveRide(null);
-        setReachedPickup(false);
-        setCodeInput('');
-        setCodeVerified(false);
-      } else {
-        Alert.alert('Could not complete ride', res?.error ?? 'Please try again.');
-      }
-    }
-  );
-}}
+                  getSocket().emit(
+                    'ride_completed',
+                    { requestId: activeRide.id, driverUserId: userId, riderId: activeRide.riderId },
+                    (res: any) => {
+                      if (res?.ok) {
+                        setActiveRide(null);
+                        setReachedPickup(false);
+                        setCodeInput('');
+                        setCodeVerified(false);
+                      } else {
+                        Alert.alert('Could not complete ride', res?.error ?? 'Please try again.');
+                      }
+                    }
+                  );
+                }}
               >
                 <Text style={styles.completeText}>Complete Drop-off</Text>
               </Pressable>
@@ -827,14 +1053,268 @@ useEffect(() => {
           </View>
         ) : (
           <>
+            {/* Phase 1: Start a Shared Ride Card */}
+            <Pressable
+              style={[styles.requestCard, { borderColor: COLORS.brand, borderWidth: 1.5 }]}
+              onPress={() => router.push('/startSharedRide')}
+            >
+              <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+                <View style={{ flex: 1, paddingRight: 12 }}>
+                  <Text style={{ fontSize: 17, fontWeight: '800', color: COLORS.text }}>
+                    Start a Shared Ride
+                  </Text>
+                  <Text style={{ fontSize: 13, color: COLORS.textMuted, marginTop: 4 }}>
+                    Pick your route, review major stoppages, and let riders along the way join.
+                  </Text>
+                </View>
+                <Ionicons name="add-circle" size={32} color={COLORS.brand} />
+              </View>
+            </Pressable>
+
+            {/* Phase 1: Driver's Active Shared Rides */}
+            {activeSharedRides.length > 0 && (
+              <View style={{ marginBottom: 16 }}>
+                <Text style={[styles.feedTitle, { fontSize: 18, marginBottom: 10 }]}>
+                  Your Active Shared Rides
+                </Text>
+                {activeSharedRides.map((ride) => {
+                  const passengers = Array.isArray(ride.passengers) ? ride.passengers : [];
+                  const hasBoardedPassenger = passengers.some(
+                    (p: any) => String(p.status || '').toUpperCase() === 'BOARDED'
+                  );
+
+                  return (
+                    <View key={ride.id} style={styles.requestCard}>
+                      <View style={styles.priceRow}>
+                        <View>
+                          <Text style={styles.newRequestText}>
+                            {ride.status} · {ride.ride_code}
+                          </Text>
+                          <Text style={styles.seatsAlert}>
+                            {ride.available_seats} of {ride.total_seats} seats left
+                          </Text>
+                        </View>
+                        <Text style={styles.priceText}>₹{ride.price}</Text>
+                      </View>
+                      <View style={styles.routeBox}>
+                        <View style={styles.locationRow}>
+                          <View style={[styles.dot, { backgroundColor: COLORS.success }]} />
+                          <Text style={styles.locationText} numberOfLines={1}>
+                            {ride.pickup_label}
+                          </Text>
+                        </View>
+                        <View style={styles.dashedLine} />
+                        <View style={styles.locationRow}>
+                          <View style={[styles.dot, { backgroundColor: COLORS.danger }]} />
+                          <Text style={styles.locationText} numberOfLines={1}>
+                            {ride.destination_label}
+                          </Text>
+                        </View>
+                      </View>
+
+                      {!hasBoardedPassenger && (
+                        <Pressable
+                          style={[styles.cancelBtn, { marginTop: 12, paddingVertical: 12 }]}
+                          onPress={() => handleCancelSharedRide(ride.id)}
+                        >
+                          <Text style={[styles.cancelText, { fontSize: 14 }]}>Cancel Ride</Text>
+                        </Pressable>
+                      )}
+
+                      {passengers.length > 0 && (
+                        <View style={{ marginTop: 12, gap: 10 }}>
+                          <Text style={{ fontSize: 13, fontWeight: '700', color: COLORS.text }}>
+                            Passengers ({passengers.length})
+                          </Text>
+
+                          {passengers.map((p: any) => {
+                            const key = `${ride.id}-${p.user_id}`;
+                            const status = String(p.status || '').toUpperCase();
+
+                            return (
+                              <View
+                                key={key}
+                                style={{
+                                  backgroundColor: '#F7F7F9',
+                                  borderRadius: 12,
+                                  padding: 12,
+                                  borderWidth: 1,
+                                  borderColor: COLORS.border,
+                                }}
+                              >
+                                <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                                  <Text style={{ fontSize: 14, fontWeight: '700', color: COLORS.text }}>
+                                    {p.name} ({p.seats_requested} seat{p.seats_requested === 1 ? '' : 's'})
+                                  </Text>
+                                  <Text style={{ fontSize: 11, fontWeight: '700', color: COLORS.brand }}>
+                                    {status.replace(/_/g, ' ')}
+                                  </Text>
+                                </View>
+
+                                <Text style={{ fontSize: 12, color: COLORS.textMuted, marginTop: 4 }} numberOfLines={2}>
+                                  {p.pickup_label} → {p.destination_label}
+                                </Text>
+
+                                {status === 'ACCEPTED' && (
+                                  <Pressable
+                                    style={[styles.completeBtn, { marginTop: 10, paddingVertical: 10 }]}
+                                    onPress={() =>
+                                      emitPassengerAction('shared_passenger_reached_pickup', {
+                                        sharedRideId: ride.id,
+                                        riderId: p.user_id,
+                                        driverUserId: userId,
+                                      })
+                                    }
+                                  >
+                                    <Text style={[styles.completeText, { fontSize: 13 }]}>Reached Pickup</Text>
+                                  </Pressable>
+                                )}
+
+                                {(status === 'DRIVER_REACHED_PICKUP' || status === 'BOARDING_VERIFICATION_PENDING') && (
+                                  <View style={{ marginTop: 10, gap: 8 }}>
+                                    <TextInput
+                                      style={[styles.codeInput, { paddingVertical: 8, fontSize: 14 }]}
+                                      placeholder="Enter rider's code"
+                                      placeholderTextColor={COLORS.textMuted}
+                                      autoCapitalize="characters"
+                                      value={passengerCodeInputs[key] || ''}
+                                      onChangeText={(t) => {
+                                        setPassengerCodeInputs((prev) => ({ ...prev, [key]: t }));
+                                        setPassengerCodeErrors((prev) => ({ ...prev, [key]: '' }));
+                                      }}
+                                    />
+                                    {!!passengerCodeErrors[key] && (
+                                      <Text style={styles.codeError}>{passengerCodeErrors[key]}</Text>
+                                    )}
+                                    <Pressable
+                                      style={[styles.acceptBtn, { paddingVertical: 10 }]}
+                                      onPress={() =>
+                                        emitPassengerAction(
+                                          'shared_passenger_verify_code',
+                                          {
+                                            sharedRideId: ride.id,
+                                            riderId: p.user_id,
+                                            driverUserId: userId,
+                                            code: passengerCodeInputs[key] || '',
+                                          },
+                                          () => setPassengerCodeInputs((prev) => ({ ...prev, [key]: '' })),
+                                          key
+                                        )
+                                      }
+                                    >
+                                      <Text style={[styles.acceptText, { fontSize: 13 }]}>Accept Code & Board</Text>
+                                    </Pressable>
+                                  </View>
+                                )}
+
+                                {status === 'BOARDED' && (
+                                  <Pressable
+                                    style={[styles.completeBtn, { marginTop: 10, paddingVertical: 10 }]}
+                                    onPress={() =>
+                                      emitPassengerAction('shared_passenger_reached_destination', {
+                                        sharedRideId: ride.id,
+                                        riderId: p.user_id,
+                                        driverUserId: userId,
+                                      })
+                                    }
+                                  >
+                                    <Text style={[styles.completeText, { fontSize: 13 }]}>Reached Destination</Text>
+                                  </Pressable>
+                                )}
+
+                                {status === 'DRIVER_REACHED_DESTINATION' && (
+                                  <Pressable
+                                    style={[styles.acceptBtn, { marginTop: 10, paddingVertical: 10 }]}
+                                    onPress={() =>
+                                      emitPassengerAction('shared_passenger_complete', {
+                                        sharedRideId: ride.id,
+                                        riderId: p.user_id,
+                                        driverUserId: userId,
+                                      })
+                                    }
+                                  >
+                                    <Text style={[styles.acceptText, { fontSize: 13 }]}>Complete Drop-off</Text>
+                                  </Pressable>
+                                )}
+                              </View>
+                            );
+                          })}
+                        </View>
+                      )}
+                    </View>
+                  );
+                })}
+              </View>
+            )}
+
             <View style={styles.feedHeader}>
               <Text style={styles.feedTitle}>Incoming Requests</Text>
               <Text style={styles.feedSubtitle}>
                 Showing rides for up to {profile?.seats ?? '—'} passengers
               </Text>
             </View>
+            {pendingRiderSharedRides.map((req) => (
+  <View key={`rider-shared-${req.id}`} style={styles.requestCard}>
+    <View style={styles.priceRow}>
+      <View style={{ flex: 1, paddingRight: 10 }}>
+        <Text style={styles.newRequestText}>
+          {req.initiator_name} started a shared ride
+        </Text>
+        <Text style={styles.seatsAlert}>
+          {req.rider_count || 1} rider{(req.rider_count || 1) === 1 ? '' : 's'} · Shared Ride
+        </Text>
+      </View>
+      <Text style={styles.priceText}>₹{req.price}</Text>
+    </View>
 
-            {eligibleRequests.length === 0 ? (
+    <View style={styles.routeBox}>
+      <View style={styles.locationRow}>
+        <View style={[styles.dot, { backgroundColor: COLORS.success }]} />
+        <Text style={styles.locationText} numberOfLines={1}>{req.pickup_label}</Text>
+      </View>
+      <View style={styles.dashedLine} />
+      <View style={styles.locationRow}>
+        <View style={[styles.dot, { backgroundColor: COLORS.danger }]} />
+        <Text style={styles.locationText} numberOfLines={1}>{req.destination_label}</Text>
+      </View>
+    </View>
+
+    <View style={styles.actionRow}>
+      <Pressable
+        style={styles.declineBtn}
+        onPress={() =>
+          getSocket().emit(
+            'rider_shared_ride_driver_respond',
+            { sharedRideId: req.id, driverUserId: userId, decision: 'decline' },
+            () => fetchPendingRiderSharedRides()
+          )
+        }
+      >
+        <Text style={styles.declineText}>Decline</Text>
+      </Pressable>
+      <Pressable
+        style={styles.acceptBtn}
+        onPress={() =>
+          getSocket().emit(
+            'rider_shared_ride_driver_respond',
+            { sharedRideId: req.id, driverUserId: userId, decision: 'accept' },
+            (res: any) => {
+              if (!res?.ok) {
+                Alert.alert('Could not accept', res?.error ?? 'Please try again.');
+                return;
+              }
+              fetchPendingRiderSharedRides();
+              if (userId) fetchActiveSharedRides(userId);
+            }
+          )
+        }
+      >
+        <Text style={styles.acceptText}>Accept</Text>
+      </Pressable>
+    </View>
+  </View>
+))}
+            {eligibleRequests.length === 0 && pendingRiderSharedRides.length === 0 ? (
               <View style={styles.emptyState}>
                 <ActivityIndicator size="large" color={COLORS.brand} style={{ marginBottom: 16 }} />
                 <Text style={styles.emptyTitle}>Finding nearby riders...</Text>
@@ -854,18 +1334,26 @@ useEffect(() => {
                   <View style={styles.routeBox}>
                     <View style={styles.locationRow}>
                       <View style={[styles.dot, { backgroundColor: COLORS.success }]} />
-                      <Text style={styles.locationText} numberOfLines={1}>{req.pickup}</Text>
+                      <Text style={styles.locationText} numberOfLines={1}>
+                        {req.pickup}
+                      </Text>
                     </View>
                     <View style={styles.dashedLine} />
                     <View style={styles.locationRow}>
                       <View style={[styles.dot, { backgroundColor: COLORS.danger }]} />
-                      <Text style={styles.locationText} numberOfLines={1}>{req.destination}</Text>
+                      <Text style={styles.locationText} numberOfLines={1}>
+                        {req.destination}
+                      </Text>
                     </View>
                   </View>
 
                   <View style={styles.statsRow}>
-                    <Text style={styles.statsText}>Distance: <Text style={{ fontWeight: '700' }}>{req.distance}</Text></Text>
-                    <Text style={styles.statsText}>Est. Time: <Text style={{ fontWeight: '700' }}>{req.time}</Text></Text>
+                    <Text style={styles.statsText}>
+                      Distance: <Text style={{ fontWeight: '700' }}>{req.distance}</Text>
+                    </Text>
+                    <Text style={styles.statsText}>
+                      Est. Time: <Text style={{ fontWeight: '700' }}>{req.time}</Text>
+                    </Text>
                   </View>
 
                   <View style={styles.actionRow}>
@@ -922,7 +1410,19 @@ const styles = StyleSheet.create({
   emptyTitle: { fontSize: 18, fontWeight: '700', color: COLORS.text, marginBottom: 8 },
   emptySub: { fontSize: 14, color: COLORS.textMuted, textAlign: 'center' },
 
-  requestCard: { backgroundColor: COLORS.white, borderRadius: radius.lg, padding: 20, marginBottom: 16, borderWidth: 1, borderColor: COLORS.border, shadowColor: '#000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.05, shadowRadius: 8, elevation: 2 },
+  requestCard: {
+    backgroundColor: COLORS.white,
+    borderRadius: radius.lg,
+    padding: 20,
+    marginBottom: 16,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.05,
+    shadowRadius: 8,
+    elevation: 2,
+  },
   priceRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 16 },
   newRequestText: { fontSize: 13, fontWeight: '700', color: COLORS.brand },
   seatsAlert: { fontSize: 12, fontWeight: '600', color: COLORS.textMuted, marginTop: 4 },
@@ -936,11 +1436,11 @@ const styles = StyleSheet.create({
 
   statsRow: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 20, paddingHorizontal: 4 },
   statsText: { fontSize: 13, color: COLORS.textMuted },
-  
+
   actionRow: { flexDirection: 'row', gap: 12, marginTop: 16 },
-actionRowBtn: { flex: 1, marginTop: 0 },
-cancelBtn: { backgroundColor: COLORS.white, paddingVertical: 16, borderRadius: radius.md, alignItems: 'center', borderWidth: 1.5, borderColor: COLORS.danger },
-cancelText: { color: COLORS.danger, fontWeight: '700', fontSize: 16 },
+  actionRowBtn: { flex: 1, marginTop: 0 },
+  cancelBtn: { backgroundColor: COLORS.white, paddingVertical: 16, borderRadius: radius.md, alignItems: 'center', borderWidth: 1.5, borderColor: COLORS.danger },
+  cancelText: { color: COLORS.danger, fontWeight: '700', fontSize: 16 },
   declineBtn: { flex: 1, paddingVertical: 14, borderRadius: radius.md, backgroundColor: '#ececec', alignItems: 'center' },
   declineText: { fontSize: 15, fontWeight: '700', color: COLORS.text },
   acceptBtn: { flex: 1, paddingVertical: 14, borderRadius: radius.md, backgroundColor: COLORS.success, alignItems: 'center' },
@@ -969,23 +1469,26 @@ cancelText: { color: COLORS.danger, fontWeight: '700', fontSize: 16 },
     color: COLORS.text,
   },
   chatIconBtn: {
-  width: 34, height: 34, borderRadius: 17,
-  backgroundColor: COLORS.brandTint,
-  alignItems: 'center', justifyContent: 'center',
-},
-modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.4)', justifyContent: 'flex-end' },
-chatSheet: { backgroundColor: COLORS.white, borderTopLeftRadius: radius.xl, borderTopRightRadius: radius.xl, height: '70%', paddingBottom: 24 },
-chatHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', padding: 24, borderBottomWidth: 1, borderColor: COLORS.border },
-chatTitle: { fontSize: 18, fontWeight: '800', color: COLORS.text },
-chatScroll: { padding: 16, flexGrow: 1 },
-emptyChat: { textAlign: 'center', color: COLORS.textMuted, marginTop: 24 },
-messageBubble: { maxWidth: '80%', padding: 12, borderRadius: 16, marginBottom: 8 },
-msgDriverSelf: { backgroundColor: COLORS.brand, alignSelf: 'flex-end' },
-msgRiderIncoming: { backgroundColor: '#ECEDF1', alignSelf: 'flex-start' },
-messageText: { fontSize: 14, color: COLORS.text },
-quickReplyScrollWrap: { paddingHorizontal: 16, paddingTop: 8 },
-quickReplyRow: { gap: 8, paddingRight: 16 },
-quickReplyBtn: { backgroundColor: COLORS.brandTint, borderRadius: 999, paddingVertical: 8, paddingHorizontal: 14 },
-quickReplyText: { color: COLORS.brandDark, fontWeight: '600', fontSize: 13 },
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    backgroundColor: COLORS.brandTint,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.4)', justifyContent: 'flex-end' },
+  chatSheet: { backgroundColor: COLORS.white, borderTopLeftRadius: radius.xl, borderTopRightRadius: radius.xl, height: '70%', paddingBottom: 24 },
+  chatHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', padding: 24, borderBottomWidth: 1, borderColor: COLORS.border },
+  chatTitle: { fontSize: 18, fontWeight: '800', color: COLORS.text },
+  chatScroll: { padding: 16, flexGrow: 1 },
+  emptyChat: { textAlign: 'center', color: COLORS.textMuted, marginTop: 24 },
+  messageBubble: { maxWidth: '80%', padding: 12, borderRadius: 16, marginBottom: 8 },
+  msgDriverSelf: { backgroundColor: COLORS.brand, alignSelf: 'flex-end' },
+  msgRiderIncoming: { backgroundColor: '#ECEDF1', alignSelf: 'flex-start' },
+  messageText: { fontSize: 14, color: COLORS.text },
+  quickReplyScrollWrap: { paddingHorizontal: 16, paddingTop: 8 },
+  quickReplyRow: { gap: 8, paddingRight: 16 },
+  quickReplyBtn: { backgroundColor: COLORS.brandTint, borderRadius: 999, paddingVertical: 8, paddingHorizontal: 14 },
+  quickReplyText: { color: COLORS.brandDark, fontWeight: '600', fontSize: 13 },
   codeError: { color: COLORS.danger, fontSize: 12.5, marginTop: 8 },
 });

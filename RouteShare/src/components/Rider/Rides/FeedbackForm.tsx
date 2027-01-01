@@ -29,15 +29,15 @@ const MAX_STARS = 5;
 
 export default function FeedbackForm() {
   const router = useRouter();
-   const { requestId, driverId, riderId, riderName } = useLocalSearchParams<{
-    requestId?: string; driverId?: string; riderId?: string;riderName?: string
+   const { requestId, driverId, riderId, riderName, rideType } = useLocalSearchParams<{
+    requestId?: string; driverId?: string; riderId?: string;riderName?: string; rideType?: string
   }>();
   const [rating, setRating] = useState(0);
   const [description, setDescription] = useState('');
   const [email, setEmail] = useState('');
   const [attachmentName, setAttachmentName] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
-
+  
   // -------------------------------------------------------------------
   // Handlers
   // -------------------------------------------------------------------
@@ -106,11 +106,13 @@ export default function FeedbackForm() {
 
     setSubmitting(true);
     try {
+      
   const res = await fetch(`${API_URL}/driver-rating`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
       rideId: requestId,
+      rideType: rideType === 'SHARED' ? 'SHARED' : 'SOLO',
       driverId,
       riderId,
       rating,

@@ -1204,7 +1204,15 @@ const handleMapPick = async (lat: number, lng: number) => {
   if (key === "ongoing_rides") {
     router.push({
       pathname: "/shareRide",   // adjust if your file/route is registered under a different path
-      params: { name: riderName, username: riderName },
+      params: { name: riderName, username: riderName,
+        pickupLabel: pickup.label || "",
+      pickupLat: pickup.label ? String(pickup.latitude) : "",
+      pickupLng: pickup.label ? String(pickup.longitude) : "",
+      destLabel: destination?.label || "",
+      destLat: destination ? String(destination.latitude) : "",
+      destLng: destination ? String(destination.longitude) : "",
+      seatsRequested: String(riderCount),
+       },
     });
   }
 };
@@ -1221,6 +1229,23 @@ const handleMapPick = async (lat: number, lng: number) => {
       notify("Select an option", "Please choose a ride option (e.g. Shared ride or No shared ride) before continuing.");
       return;
     }
+    if (rideOptions.includes("shared_ride")) {
+    router.push({
+      pathname: "/shareRide",
+      params: {
+        name: riderName,
+        username: riderName,
+        pickupLabel: pickup.label,
+        pickupLat: String(pickup.latitude),
+        pickupLng: String(pickup.longitude),
+        destLabel: destination.label,
+        destLat: String(destination.latitude),
+        destLng: String(destination.longitude),
+        seatsRequested: String(riderCount),
+      },
+    });
+    return;
+  }
     setAutoSearchAfterCancel(false); 
     excludeDriverIdRef.current = null;
     setChooseRideVisible(true);

@@ -31,7 +31,7 @@ const server = http.createServer(app);
 const io = new Server(server, {
   cors: { origin: '*' }, 
 });
-
+app.set('io', io);
 initSockets(io);
 
 const PORT = process.env.PORT || 4000;

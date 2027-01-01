@@ -254,7 +254,7 @@ if (confirming && selected) {
       />
       );
   }
-
+  
   return (
     <View style={styles.container}>
       <View style={styles.headerRow}>

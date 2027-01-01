@@ -139,24 +139,35 @@ router.post('/', async (req, res) => {
   }
 
   try {
+    const { sharedRideId, rideType } = req.body;
+    let isShared = String(rideType || '').toUpperCase() === 'SHARED' || Boolean(sharedRideId);
+
+    // Fallback: if rideType wasn't sent, check if this ID is in shared_rides
+    if (!isShared) {
+      const sharedCheck = await pool.query(
+        `SELECT 1 FROM shared_rides WHERE id = $1 LIMIT 1`,
+        [numRideId]
+      );
+      if (sharedCheck.rowCount > 0) isShared = true;
+    }
+
     const result = await pool.query(
-      `INSERT INTO driver_rating
-       (ride_id, driver_id, rider_id, rating, description)
-       VALUES ($1, $2, $3, $4, $5)
+      `INSERT INTO driver_rating (ride_id, shared_ride_id, driver_id, rider_id, rating, description)
+       VALUES ($1, $2, $3, $4, $5, $6)
        RETURNING id`,
       [
-        numRideId,
+        isShared ? null : numRideId,
+        isShared ? Number(sharedRideId ?? rideId) : null,
         numDriverId,
         numRiderId,
         numRating,
-        String(description).trim()
+        String(description).trim(),
       ]
     );
 
     res.status(201).json({
       id: result.rows[0].id
     });
-
   } catch (err) {
     console.error('driver_rating insert error:', err);
 

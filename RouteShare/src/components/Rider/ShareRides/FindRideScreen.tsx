@@ -9,16 +9,21 @@ import {
   ScrollView,
   StyleSheet,
   SafeAreaView,
-  StatusBar,Pressable,
+  StatusBar,
+  Pressable,
   ActivityIndicator,
-  Alert, useWindowDimensions,
-  Platform, Modal, FlatList
+  Alert,
+  useWindowDimensions,
+  Platform,
+  Modal,
+  FlatList,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import * as Location from 'expo-location';
-import {Sidebar} from "../Sidebar";
+import { Sidebar } from '../Sidebar';
 import { API_URL } from '../../config';
 import { getSocket } from '../../lib/socket';
+
 // -----------------------------------------------------------------------------
 // Optional native map module, loaded defensively (same pattern as Rider.tsx)
 // -----------------------------------------------------------------------------
@@ -58,7 +63,7 @@ type RideMatch = {
   id: string;
   routeFrom: string;
   routeTo: string;
-  leavingInMinutes: number;
+  leavingInMinutes?: number;
   carName: string;
   ac: boolean;
   driverName: string;
@@ -66,25 +71,22 @@ type RideMatch = {
   seats: SeatInfo;
   pricePerRider: number;
   etaToNearestStopMinutes?: number;
-  stops: RideStop[];
+  stops?: RideStop[];
+  stoppages?: { label: string; latitude: number; longitude: number; order: number }[];
   occupants: Occupant[];
-
   availableSeats: number;
   distanceKm: number;
   durationMinutes: number;
-
   pickup: {
     label: string;
     latitude: number;
     longitude: number;
   };
-
   destination: {
     label: string;
     latitude: number;
     longitude: number;
   };
-
   rideCode: string;
   driverId: number;
   status: string;
@@ -95,7 +97,6 @@ type RideStop = {
   label: string;
   sublabel: string;
   kind: 'pickup' | 'dropoff' | 'active';
-  // position on the mock map, in percent (0-100) of the map box
   x: number;
   y: number;
 };
@@ -104,101 +105,25 @@ type Occupant = {
   id: string;
   name: string;
   role: 'Driver' | 'Passenger';
+  status?: string;
   seatsRequested?: number;
 };
+
 const colors = {
-  bgApp: "#F4F5F7",
-  sidebarBg: "#181A20",
-  sidebarActiveBg: "#2A2D36",
-  brand: "#FF6659",
-  brandDark: "#E9564A",
-  brandTint: "#FFEDEC",
-  text: "#1A1B1F",
-  textMuted: "#6B7280",
-  textFaint: "#9CA3AF",
-  white: "#FFFFFF",
-  border: "#E7E8EC",
-  pickupDot: "#2ECC71",
-  destDot: "#FF5A52",
+  bgApp: '#F4F5F7',
+  sidebarBg: '#181A20',
+  sidebarActiveBg: '#2A2D36',
+  brand: '#FF6659',
+  brandDark: '#E9564A',
+  brandTint: '#FFEDEC',
+  text: '#1A1B1F',
+  textMuted: '#6B7280',
+  textFaint: '#9CA3AF',
+  white: '#FFFFFF',
+  border: '#E7E8EC',
+  pickupDot: '#2ECC71',
+  destDot: '#FF5A52',
 };
-// -----------------------------------------------------------------------------
-// Mock data — in a real app this would come from an API call filtered by
-// pickup / destination. Here we simulate "rides that match this route".
-// -----------------------------------------------------------------------------
-
-// const MOCK_RIDES: RideMatch[] = [
-//   {
-//     id: 'ride-1',
-//     routeFrom: 'Newtown',
-//     routeTo: 'Dum Dum',
-//     leavingInMinutes: 12,
-//     carName: 'Go Sedan',
-//     ac: true,
-//     driverName: 'Priya S.',
-//     driverRating: 4.8,
-//     seats: { filled: 2, total: 4 },
-//     pricePerRider: 85,
-//     stops: [
-//       { id: 's1', label: 'Newtown', sublabel: 'Arjun getting down (7 seats)', kind: 'dropoff', x: 78, y: 78 },
-//       { id: 's2', label: 'Saltlake', sublabel: 'Sneha (Will board)', kind: 'pickup', x: 62, y: 60 },
-//       { id: 's3', label: 'Karunamoyee', sublabel: 'Arjun M. (Passenger)', kind: 'active', x: 68, y: 32 },
-//       { id: 's4', label: 'Paikpara', sublabel: 'Sneha (Will drop off)', kind: 'dropoff', x: 55, y: 22 },
-//       { id: 's5', label: 'Dum Dum', sublabel: 'Riya (Driver)', kind: 'active', x: 82, y: 8 },
-//     ],
-//     occupants: [
-//       { id: 'o1', name: 'Priya S.', role: 'Driver' },
-//       { id: 'o2', name: 'Arjun M.', role: 'Passenger' },
-//     ],
-//   },
-//   {
-//     id: 'ride-2',
-//     routeFrom: 'Newtown',
-//     routeTo: 'Dum Dum',
-//     leavingInMinutes: 13,
-//     carName: 'Go Sedan',
-//     ac: true,
-//     driverName: 'Priya S.',
-//     driverRating: 4.8,
-//     seats: { filled: 2, total: 4 },
-//     pricePerRider: 85,
-//     stops: [
-//       { id: 's1', label: 'Newtown', sublabel: 'Route start', kind: 'pickup', x: 78, y: 78 },
-//       { id: 's2', label: 'Saltlake', sublabel: 'On the way', kind: 'active', x: 62, y: 60 },
-//       { id: 's3', label: 'Dum Dum', sublabel: 'Route end', kind: 'dropoff', x: 82, y: 8 },
-//     ],
-//     occupants: [
-//       { id: 'o1', name: 'Priya S.', role: 'Driver' },
-//       { id: 'o2', name: 'Rahul K.', role: 'Passenger' },
-//     ],
-//   },
-//   {
-//     id: 'ride-3',
-//     routeFrom: 'Newtown',
-//     routeTo: 'Dum Dum',
-//     leavingInMinutes: 18,
-//     carName: 'Go Sedan',
-//     ac: true,
-//     driverName: 'Priya S.',
-//     driverRating: 4.8,
-//     seats: { filled: 2, total: 4 },
-//     pricePerRider: 85,
-//     etaToNearestStopMinutes: 8,
-//     stops: [
-//       { id: 's1', label: 'Newtown', sublabel: 'Route start', kind: 'pickup', x: 78, y: 78 },
-//       { id: 's2', label: 'Karunamoyee', sublabel: 'Reaches in ~8 min', kind: 'active', x: 68, y: 32 },
-//       { id: 's3', label: 'Dum Dum', sublabel: 'Route end', kind: 'dropoff', x: 82, y: 8 },
-//     ],
-//     occupants: [
-//       { id: 'o1', name: 'Priya S.', role: 'Driver' },
-//       { id: 'o2', name: 'Meera D.', role: 'Passenger' },
-//     ],
-//   },
-// ];
-
-
-// -----------------------------------------------------------------------------
-// Colors
-// -----------------------------------------------------------------------------
 
 const COLORS = {
   bg: '#FDF1EF',
@@ -216,8 +141,7 @@ const COLORS = {
 };
 
 // -----------------------------------------------------------------------------
-// Location search / geocoding helpers (mirrors Rider.tsx so pickup and
-// destination behave the same way in both screens)
+// Location search / geocoding helpers
 // -----------------------------------------------------------------------------
 function SheetModal({
   visible,
@@ -250,12 +174,12 @@ function SheetModal({
 }
 
 const modalStyles = StyleSheet.create({
-  backdrop: { flex: 1, backgroundColor: "rgba(15,17,21,0.45)", alignItems: "center", justifyContent: "center", padding: spacing.lg },
-  sheet: { backgroundColor: colors.white, borderRadius: radius.lg, padding: spacing.lg, maxWidth: "100%" },
-  header: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: spacing.md },
-  title: { fontSize: 16, fontWeight: "700", color: colors.text },
+  backdrop: { flex: 1, backgroundColor: 'rgba(15,17,21,0.45)', alignItems: 'center', justifyContent: 'center', padding: spacing.lg },
+  sheet: { backgroundColor: colors.white, borderRadius: radius.lg, padding: spacing.lg, maxWidth: '100%' },
+  header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: spacing.md },
+  title: { fontSize: 16, fontWeight: '700', color: colors.text },
 });
-// Alert.alert renders nothing on web — fall back to window.alert there.
+
 function notify(title: string, message: string) {
   if (Platform.OS === 'web') {
     window.alert(`${title}\n\n${message}`);
@@ -326,8 +250,6 @@ async function reverseGeocodeWeb(lat: number, lon: number) {
   }
 }
 
-// Joins whatever fields expo-location's reverseGeocodeAsync gave us into one
-// full address string, deduping consecutive repeats.
 function buildFullAddress(place: Location.LocationGeocodedAddress | undefined | null): string {
   if (!place) return '';
   const parts = [
@@ -361,7 +283,9 @@ async function resolvePlaceFromCoords(lat: number, lng: number): Promise<Place> 
     return { label: `${lat.toFixed(4)}, ${lng.toFixed(4)}`, sublabel: '', latitude: lat, longitude: lng };
   }
 }
-const CITIES = ["Kolkata", "Mumbai", "Delhi", "Bengaluru", "Chennai", "Hyderabad", "Pune"];
+
+const CITIES = ['Kolkata', 'Mumbai', 'Delhi', 'Bengaluru', 'Chennai', 'Hyderabad', 'Pune'];
+
 function CityPickerModal({
   visible,
   currentCity,
@@ -390,7 +314,7 @@ function CityPickerModal({
             >
               <Ionicons name="location-outline" size={16} color={active ? colors.brand : colors.textMuted} />
               <Text style={[pickerStyles.label, active && pickerStyles.labelActive]}>{item}</Text>
-              {active && <Ionicons name="checkmark" size={16} color={colors.brand} style={{ marginLeft: "auto" }} />}
+              {active && <Ionicons name="checkmark" size={16} color={colors.brand} style={{ marginLeft: 'auto' }} />}
             </TouchableOpacity>
           );
         }}
@@ -398,12 +322,14 @@ function CityPickerModal({
     </SheetModal>
   );
 }
+
 const pickerStyles = StyleSheet.create({
-  row: { flexDirection: "row", alignItems: "center", paddingVertical: 12, paddingHorizontal: spacing.sm, borderRadius: radius.sm },
+  row: { flexDirection: 'row', alignItems: 'center', paddingVertical: 12, paddingHorizontal: spacing.sm, borderRadius: radius.sm },
   rowActive: { backgroundColor: colors.brandTint },
   label: { marginLeft: spacing.sm, fontSize: 14.5, color: colors.text },
-  labelActive: { color: colors.brandDark, fontWeight: "700" },
+  labelActive: { color: colors.brandDark, fontWeight: '700' },
 });
+
 function useCurrentLocation() {
   const [loading, setLoading] = useState(false);
 
@@ -446,96 +372,168 @@ const EMPTY_PLACE: Place = { label: '', sublabel: '', latitude: 0, longitude: 0 
 
 export default function FindRideScreen() {
   const router = useRouter();
-  // Pickup and destination are structured Places (label + coords) so either
-  // one can be set by typing, tapping a suggestion, tapping the map, or (for
-  // pickup) the device's current location — mirrors Rider.tsx.
-  const [pickup, setPickup] = useState<Place>(EMPTY_PLACE);
-  const [destination, setDestination] = useState<Place | null>(null);
-  // Which field a map tap should fill: null means the map isn't in picking mode.
+  const { width } = useWindowDimensions();
+  const isWide = width >= 980;
+  const [sidebarOpen, setSidebarOpen] = useState(false);
+
+  const params = useLocalSearchParams<{
+    name?: string | string[];
+    username?: string | string[];
+    pickupLabel?: string | string[];
+    pickupLat?: string | string[];
+    pickupLng?: string | string[];
+    destLabel?: string | string[];
+    destLat?: string | string[];
+    destLng?: string | string[];
+    seatsRequested?: string | string[];
+  }>();
+
+  const single = (v?: string | string[]) => (Array.isArray(v) ? v[0] : v) ?? '';
+
+  const riderName = single(params.name).trim() || single(params.username).trim() || 'Rider';
+  const requestedSeatsParam = single(params.seatsRequested) || '1';
+
+  const initialPickup: Place =
+    single(params.pickupLabel) && single(params.pickupLat) && single(params.pickupLng)
+      ? {
+          label: single(params.pickupLabel),
+          sublabel: single(params.pickupLabel).split(',')[0],
+          latitude: Number(single(params.pickupLat)),
+          longitude: Number(single(params.pickupLng)),
+        }
+      : EMPTY_PLACE;
+
+  const initialDest: Place | null =
+    single(params.destLabel) && single(params.destLat) && single(params.destLng)
+      ? {
+          label: single(params.destLabel),
+          sublabel: single(params.destLabel).split(',')[0],
+          latitude: Number(single(params.destLat)),
+          longitude: Number(single(params.destLng)),
+        }
+      : null;
+
+  const [pickup, setPickup] = useState<Place>(initialPickup);
+  const [destination, setDestination] = useState<Place | null>(initialDest);
   const [activeField, setActiveField] = useState<'pickup' | 'destination' | null>(null);
   const [view, setView] = useState<ViewState>('search');
   const [selectedRideId, setSelectedRideId] = useState<string | null>(null);
   const [requestStatus, setRequestStatus] = useState<'idle' | 'sending' | 'sent'>('idle');
-  // The id of the join-request we're waiting on a final rider/driver decision
-  // for. Set once the POST below succeeds, cleared once `join_request_result`
-  // (approved or denied) comes back over the socket.
   const [pendingJoinRequestId, setPendingJoinRequestId] = useState<string | null>(null);
-  const { width } = useWindowDimensions();
-    const isWide = width >= 980;
-    const [sidebarOpen, setSidebarOpen] = useState(false);
-    const { name: nameParam } = useLocalSearchParams<{ name?: string | string[]; username?: string | string[] }>();
-      const riderName = (Array.isArray(nameParam) ? nameParam[0] : nameParam)?.trim() || "Rider";
-      const [rides, setRides] = useState<RideMatch[]>([]);
-      const [ridesLoading, setRidesLoading] = useState(false);
+  const [rides, setRides] = useState<RideMatch[]>([]);
+  const [ridesLoading, setRidesLoading] = useState(false);
   const { getCurrentLocation, loading: locLoading } = useCurrentLocation();
+  const [riderId, setRiderId] = useState<string | null>(null);
+
   const selectedRide = useMemo(
     () => rides.find((r) => r.id === selectedRideId) ?? null,
     [rides, selectedRideId]
   );
 
-  const [riderId, setRiderId] = useState<string | null>(null);
-
-useEffect(() => {
-  const loadUserId = async () => {
-    const uid = await AsyncStorage.getItem("userId");
-    console.warn("🔥🔥 STORED USER ID:", uid);
-    setRiderId(uid);
-  };
-
-  loadUserId();
-}, []);
-
   useEffect(() => {
-    const loadUserId = async () => {
-      const uid = await AsyncStorage.getItem("userId");
-      console.warn("🔥🔥 STORED USER ID:", uid);
+    (async () => {
+      const uid = await AsyncStorage.getItem('userId');
       setRiderId(uid);
-    };
-
-    loadUserId();
+    })();
   }, []);
 
-  const handleStartOwnRide = () => {
-    router.push({
-      pathname: "/rider",
-      params: { name: riderName, username: riderName },
-    });
-  };
-
- 
-  const handleSidebarSelect = (key: string) => {
-    if (key === "activity") {
-      router.push({
-        pathname: "/previousActivity",   // adjust if your file/route is registered under a different path
-        params: { name: riderName, username: riderName },
-      });
-    }
-    if (key === "chat") {
-      router.push({
-        pathname: "/chat",   // adjust if your file/route is registered under a different path
-        params: { name: riderName, username: riderName },
-      });
-    }
-    if (key === "ride") {
-      router.push({
-        pathname: "/rider",   // adjust if your file/route is registered under a different path
-        params: { name: riderName, username: riderName },
-      });
-    }
-    
-  };
-  const handleSearch = async () => {
-    console.warn("🔥🔥🔥 SEARCH BUTTON PRESSED 🔥🔥🔥");
-    if (!pickup.label.trim() || !destination?.label?.trim()) {
-      Alert.alert(
-        'Missing info',
-        'Please enter both a pickup and a destination.'
-      );
+  const fetchSharedRides = useCallback(async () => {
+    if (!riderId) {
+      Alert.alert('Error', 'User ID not found.');
       return;
     }
-  
+
+    if (!pickup.latitude || !pickup.longitude || !destination?.latitude || !destination?.longitude) {
+      Alert.alert('Error', 'Please select valid pickup and destination locations.');
+      return;
+    }
+
+    try {
+      setRidesLoading(true);
+
+      const requestURL =
+        `${API_URL}/rides/shared-matches?` +
+        new URLSearchParams({
+          riderId: String(riderId),
+          pickupLat: String(pickup.latitude),
+          pickupLng: String(pickup.longitude),
+          destinationLat: String(destination.latitude),
+          destinationLng: String(destination.longitude),
+          seatsRequested: requestedSeatsParam,
+          toleranceKm: '1.2',
+        }).toString();
+
+      const response = await fetch(requestURL);
+      if (!response.ok) {
+        throw new Error(`HTTP ${response.status}`);
+      }
+
+      const data = await response.json();
+      setRides(Array.isArray(data) ? data : []);
+    } catch (error) {
+      console.error('Failed to fetch shared rides:', error);
+      setRides([]);
+      Alert.alert('Error', 'Could not fetch available shared rides.');
+    } finally {
+      setRidesLoading(false);
+    }
+  }, [riderId, pickup.latitude, pickup.longitude, destination?.latitude, destination?.longitude, requestedSeatsParam]);
+
+  // Auto-search once both carried-forward locations and riderId are available
+  const autoSearchedRef = useRef(false);
+  useEffect(() => {
+    if (autoSearchedRef.current) return;
+    if (!riderId) return;
+    if (pickup.latitude && pickup.longitude && destination?.latitude && destination?.longitude) {
+      autoSearchedRef.current = true;
+      fetchSharedRides().then(() => setView('results'));
+    }
+  }, [riderId, pickup.latitude, pickup.longitude, destination?.latitude, destination?.longitude, fetchSharedRides]);
+
+  const handleStartOwnRide = () => {
+  router.push({
+    pathname: '/startSharedRide',
+    params: {
+      mode: 'rider',
+      pickupLabel: pickup.label,
+      pickupLat: String(pickup.latitude),
+      pickupLng: String(pickup.longitude),
+      destLabel: destination?.label ?? '',
+      destLat: destination ? String(destination.latitude) : '',
+      destLng: destination ? String(destination.longitude) : '',
+      seatsRequested: requestedSeatsParam,
+    },
+  });
+};
+
+  const handleSidebarSelect = (key: string) => {
+    if (key === 'activity') {
+      router.push({
+        pathname: '/previousActivity',
+        params: { name: riderName, username: riderName },
+      });
+    }
+    if (key === 'chat') {
+      router.push({
+        pathname: '/chat',
+        params: { name: riderName, username: riderName },
+      });
+    }
+    if (key === 'ride') {
+      router.push({
+        pathname: '/rider',
+        params: { name: riderName, username: riderName },
+      });
+    }
+  };
+
+  const handleSearch = async () => {
+    if (!pickup.label.trim() || !destination?.label?.trim()) {
+      Alert.alert('Missing info', 'Please enter both a pickup and a destination.');
+      return;
+    }
+
     await fetchSharedRides();
-  
     setView('results');
   };
 
@@ -584,85 +582,54 @@ useEffect(() => {
   };
 
   const handleSendRequest = () => {
-    if (!selectedRide) return;
-  
+    if (!selectedRide || !destination) return;
     if (!riderId) {
-      Alert.alert("Error", "User ID not found.");
+      Alert.alert('Error', 'User ID not found.');
       return;
     }
-  
+
     const socket = getSocket();
-  
-    setRequestStatus("sending");
-  
-    console.log("📤 Sending join request through Socket.IO:", {
-      rideId: selectedRide.id,
-      riderId,
-      riderName,
-    });
-  
+    setRequestStatus('sending');
+
     socket.emit(
-      "send_join_request",
+      'shared_ride_join_request',
       {
-        rideId: Number(selectedRide.id),
+        sharedRideId: Number(selectedRide.id),
         riderId: Number(riderId),
         riderName,
-        pickup: selectedRide.pickup.label,
-        destination: selectedRide.destination.label,
-        seatsRequested: 1,
+        pickup: {
+          label: pickup.label,
+          latitude: pickup.latitude,
+          longitude: pickup.longitude,
+        },
+        destination: {
+          label: destination.label,
+          latitude: destination.latitude,
+          longitude: destination.longitude,
+        },
+        seatsRequested: Number(requestedSeatsParam) || 1,
       },
       (result: any) => {
-        console.log("📥 JOIN REQUEST SOCKET ACK:", result);
-  
         if (!result?.ok) {
-          setRequestStatus("idle");
-  
-          Alert.alert(
-            "Could not send request",
-            result?.error ?? "Something went wrong."
-          );
-  
+          setRequestStatus('idle');
+          Alert.alert('Could not send request', result?.error ?? 'Something went wrong.');
           return;
         }
-  
-        setRequestStatus("sent");
-  
-        setPendingJoinRequestId(
-          result.joinRequestId
-            ? String(result.joinRequestId)
-            : null
+
+        setRequestStatus('sent');
+        setPendingJoinRequestId(result.joinRequestId ? String(result.joinRequestId) : null);
+
+        Alert.alert(
+          'Request sent',
+          result.status === 'pending_passengers'
+            ? 'Your request has been sent to the driver and all onboard passengers.'
+            : 'Your request has been sent directly to the driver for approval.'
         );
-  
-        if (result.status === "pending_passengers") {
-          Alert.alert(
-            "Request sent",
-            "Your request has been sent to the existing passengers for approval."
-          );
-        } else if (result.status === "waiting_driver") {
-          Alert.alert(
-            "Request sent",
-            "Your request has been sent directly to the driver for approval."
-          );
-        }
       }
     );
   };
 
-  // ---------------------------------------------------------------------
-  // Listen for the final outcome of a pending join request.
-  //
-  // Flow this is the last leg of:
-  //   1. handleSendRequest (above) emits "send_join_request".
-  //   2. The server notifies every rider already in that ride
-  //      ("join_request_pending" — handled in confirmpage.tsx).
-  //   3. If ANY of them taps "Deny", the server closes the request out
-  //      right there and emits `join_request_result` with
-  //      { status: 'denied', deniedBy: 'rider' } — the driver never sees it.
-  //   4. If they all tap "Allow", the server forwards it to the driver
-  //      ("join_request_incoming" — handled in driverDashboard.tsx), who
-  //      makes the final call. Either way the server emits
-  //      `join_request_result` again with the final outcome.
-  // ---------------------------------------------------------------------
+  // Listen for real-time approval/rejection outcome of the shared ride join request
   useEffect(() => {
     if (!pendingJoinRequestId || !riderId) return;
 
@@ -682,9 +649,9 @@ useEffect(() => {
 
         if (selectedRide) {
           router.push({
-            pathname: '/confirmPage', // adjust if your file/route is registered under a different path
+            pathname: '/confirmPage',
             params: {
-              requestId: String(payload.requestId ?? payload.joinRequestId),
+              requestId: String(payload.requestId ?? payload.sharedRideId ?? payload.joinRequestId),
               rideId: selectedRide.id,
               rideName: selectedRide.carName,
               price: String(selectedRide.pricePerRider),
@@ -693,146 +660,65 @@ useEffect(() => {
               seats: String(selectedRide.seats.total),
               driverName: selectedRide.driverName,
               driverId: String(selectedRide.driverId),
-              vehicleModel: payload.vehicleModel ?? '',
-              vehicleNumber: payload.vehicleNumber ?? '',
+              vehicleModel: payload.vehicleModel || selectedRide.vehicleModel || selectedRide.carName || '',
+              vehicleNumber: payload.vehicleNumber || selectedRide.vehicleNumber || '',
               driverSeats: String(selectedRide.seats.total),
-              pickup: selectedRide.pickup.label,
-              destination: selectedRide.destination.label,
-              pickupLat: String(selectedRide.pickup.latitude),
-              pickupLng: String(selectedRide.pickup.longitude),
-              destLat: String(selectedRide.destination.latitude),
-              destLng: String(selectedRide.destination.longitude),
-              rideCode: selectedRide.rideCode,
+              pickup: pickup.label || selectedRide.pickup.label,
+              destination: destination?.label || selectedRide.destination.label,
+              pickupLat: String(pickup.latitude || selectedRide.pickup.latitude),
+              pickupLng: String(pickup.longitude || selectedRide.pickup.longitude),
+              destLat: String(destination?.latitude || selectedRide.destination.latitude),
+              destLng: String(destination?.longitude || selectedRide.destination.longitude),
+              rideCode: payload.rideCode ||  selectedRide.rideCode,
               riderName,
             },
           });
         }
       } else {
-        // Denied — either by a fellow rider or by the driver. Reset the
-        // button so they can try a different ride.
         setRequestStatus('idle');
         notify(
           'Oops, you were denied',
-          payload.deniedBy === 'driver'
+          payload.rejectedBy === 'driver'
             ? 'The driver declined your request to join this ride.'
+            : payload.rejectedBy === 'no_seats'
+            ? 'No seats remained by the time everyone responded.'
             : 'One of the existing riders declined your request to join this ride.'
         );
       }
     };
 
-    socket.on('join_request_result', handleJoinRequestResult);
+    socket.on('shared_join_request_result', handleJoinRequestResult);
     return () => {
-      socket.off('join_request_result', handleJoinRequestResult);
+      socket.off('shared_join_request_result', handleJoinRequestResult);
     };
-  }, [pendingJoinRequestId, riderId, selectedRide, router, riderName]);
-
-  const fetchSharedRides = async () => {
-    console.warn("🚨🚨🚨 fetchSharedRides() CALLED 🚨🚨🚨");
-    console.warn("1️⃣ riderId =", riderId);
-    if (!riderId) {
-      console.warn("❌ STOPPED: riderId is missing");
-      Alert.alert('Error', 'User ID not found.');
-      return;
-    }
-    console.warn("👤 RIDER ID:", riderId);
-console.warn("📍 PICKUP:", pickup.latitude, pickup.longitude);
-console.warn("🎯 DESTINATION:", destination?.latitude, destination?.longitude);
-  
-    if (!pickup.latitude || !pickup.longitude || !destination?.latitude || !destination?.longitude) {
-      Alert.alert('Error', 'Please select valid pickup and destination locations.');
-      return;
-    }
-  
-    try {
-      setRidesLoading(true);
-  
-      // IMPORTANT:
-      // Replace this with the same backend base URL you use elsewhere
-      // in your Expo app.
-      // const API_URL = process.env.EXPO_PUBLIC_API_URL;
-      // console.warn("🌐 API_URL:", API_URL);
-      const params = new URLSearchParams({
-        riderId: String(riderId),
-  
-        pickupLat: String(pickup.latitude),
-        pickupLng: String(pickup.longitude),
-  
-        destinationLat: String(destination.latitude),
-        destinationLng: String(destination.longitude),
-  
-        distanceKm: '10.9',
-        seatsRequested: '1',
-      });
-
-      console.log('========== SHARED RIDE DEBUG ==========');
-console.log('API_URL:', API_URL);
-console.log('riderId:', riderId);
-
-console.log('Pickup:', {
-  label: pickup.label,
-  latitude: pickup.latitude,
-  longitude: pickup.longitude,
-});
-
-console.log('Destination:', {
-  label: destination.label,
-  latitude: destination.latitude,
-  longitude: destination.longitude,
-});
-
-const requestURL =
-  `${API_URL}/rides/shared?${params.toString()}`;
-
-console.log('Request URL:', requestURL);
-
-const response = await fetch(requestURL);
-      console.log('Response status:', response.status);
-  
-      if (!response.ok) {
-        throw new Error(`HTTP ${response.status}`);
-      }
-  
-      const data = await response.json();
-  
-      console.log('SHARED RIDES FROM BACKEND:', data);
-  
-      setRides(data);
-    } catch (error) {
-      console.error('Failed to fetch shared rides:', error);
-  
-      setRides([]);
-  
-      Alert.alert(
-        'Error',
-        'Could not fetch available shared rides.'
-      );
-    } finally {
-      setRidesLoading(false);
-    }
-  };
+  }, [pendingJoinRequestId, riderId, selectedRide, router, riderName, pickup, destination]);
 
   return (
     <SafeAreaView style={styles.safeArea}>
-      
       <StatusBar barStyle="dark-content" />
       {isWide ? (
-              <Sidebar 
-              activeKey="ongoing_rides"
-              onSelectItem={handleSidebarSelect}
-              user={{ name: riderName, profileLabel: "View profile" }} />
-            ) : (
-              sidebarOpen && (
-                <View style={screenStyles.mobileSidebarOverlay}>
-                  <TouchableOpacity style={StyleSheet.absoluteFill} onPress={() => setSidebarOpen(false)} />
-                  <View style={screenStyles.mobileSidebarPanel}>
-                    <Sidebar 
-                    activeKey="ride"
-                onSelectItem={(key) => { setSidebarOpen(false); handleSidebarSelect(key); }}
-                    user={{ name: riderName, profileLabel: "View profile" }} />
-                  </View>
-                </View>
-              )
-            )}
+        <Sidebar
+          activeKey="ongoing_rides"
+          onSelectItem={handleSidebarSelect}
+          user={{ name: riderName, profileLabel: 'View profile' }}
+        />
+      ) : (
+        sidebarOpen && (
+          <View style={screenStyles.mobileSidebarOverlay}>
+            <TouchableOpacity style={StyleSheet.absoluteFill} onPress={() => setSidebarOpen(false)} />
+            <View style={screenStyles.mobileSidebarPanel}>
+              <Sidebar
+                activeKey="ongoing_rides"
+                onSelectItem={(key) => {
+                  setSidebarOpen(false);
+                  handleSidebarSelect(key);
+                }}
+                user={{ name: riderName, profileLabel: 'View profile' }}
+              />
+            </View>
+          </View>
+        )
+      )}
       <ScrollView
         style={styles.screen}
         contentContainerStyle={styles.screenContent}
@@ -905,9 +791,7 @@ function Header({ view, onBack }: { view: ViewState; onBack?: () => void }) {
           <Text style={styles.backButtonText}>{'‹'}</Text>
         </TouchableOpacity>
       ) : (
-        <View >
-          {/* <Text style={styles.logoBadgeEmoji}>🚗</Text> */}
-        </View>
+        <View />
       )}
       <View style={{ flex: 1 }}>
         <Text style={styles.headerTitle}>{title}</Text>
@@ -950,7 +834,6 @@ function SearchCard({
 
   return (
     <View style={styles.sideBySideRow}>
-      {/* Left Column: Form Card */}
       <View style={styles.card}>
         <Text style={styles.cardTitle}>Request a shared ride</Text>
 
@@ -986,12 +869,11 @@ function SearchCard({
             onClear={onClearDestination}
           />
           <TouchableOpacity style={styles.searchButton} onPress={onSearch} activeOpacity={0.85}>
-            <Text style={styles.searchButtonText}> Search</Text>
+            <Text style={styles.searchButtonText}>Search</Text>
           </TouchableOpacity>
         </View>
       </View>
 
-      {/* Right Column: Interactive Map */}
       <View style={styles.pickMapWrap}>
         <PickMapCard
           pickup={pickup}
@@ -1001,7 +883,6 @@ function SearchCard({
         />
       </View>
 
-      {/* City Picker Modal */}
       <CityPickerModal
         visible={cityModal}
         currentCity={city}
@@ -1015,8 +896,7 @@ function SearchCard({
 const hitSlop = { top: 10, bottom: 10, left: 10, right: 10 };
 
 // -----------------------------------------------------------------------------
-// Location search field — text input with autocomplete suggestions, a
-// "use current location" button (pickup only) and a "pick on map" pin toggle.
+// Location search field
 // -----------------------------------------------------------------------------
 
 function LocationSearchField({
@@ -1146,12 +1026,11 @@ const fieldStyles = StyleSheet.create({
 });
 
 // -----------------------------------------------------------------------------
-// Pick-on-map card — tap anywhere on the map to set whichever field
-// (pickup/destination) is currently active. Mirrors Rider.tsx's RouteMap.
+// Pick-on-map card
 // -----------------------------------------------------------------------------
 
-const PICKUP_COLOR = colors.pickupDot; // green
-const DEST_COLOR = colors.destDot; // red
+const PICKUP_COLOR = colors.pickupDot;
+const DEST_COLOR = colors.destDot;
 
 function PickMapCard({
   pickup,
@@ -1178,10 +1057,6 @@ function PickMapCard({
   const centerLng = pickup.longitude || destination?.longitude || 88.3572;
   const hasBothPoints = !!pickup.latitude && !!destination;
 
-  // Once both pickup and destination are set, fetch a road-following route
-  // between them (OSRM's free demo server — fine for dev/testing, swap for a
-  // production directions provider for real traffic). Falls back to a
-  // straight line if the request fails.
   const [routeCoords, setRouteCoords] = useState<{ latitude: number; longitude: number }[]>([]);
   useEffect(() => {
     if (!hasBothPoints || !destination) {
@@ -1226,7 +1101,10 @@ function PickMapCard({
       hasBothPoints && destination
         ? routeCoords.length > 0
           ? routeCoords.map((c) => [c.latitude, c.longitude])
-          : [[pickup.latitude, pickup.longitude], [destination.latitude, destination.longitude]]
+          : [
+              [pickup.latitude, pickup.longitude],
+              [destination.latitude, destination.longitude],
+            ]
         : [];
     const html = `
       <!DOCTYPE html><html><head>
@@ -1353,30 +1231,20 @@ function ResultsList({
           <Text style={styles.countPillText}>{rides.length} rides found</Text>
         </View>
       </View>
-      {loading && (
-      <View style={{ padding: 30, alignItems: 'center' }}>
-        <ActivityIndicator size="large" color={COLORS.coral} />
-        <Text style={{ marginTop: 10, color: COLORS.textMuted }}>
-          Finding shared rides...
-        </Text>
-      </View>
-    )}
-    {!loading && rides.length === 0 && (
-      <View style={styles.emptyState}>
-        <Text style={styles.emptyStateText}>
-          No rides found from {pickup} to {destination} right now.
-          Try again in a few minutes.
-        </Text>
-      </View>
-    )}
-      {rides.map((ride) => (
-        <RideCard key={ride.id} ride={ride} onPress={() => onSelectRide(ride.id)} />
-      ))}
 
-      {rides.length === 0 && (
+      {loading && (
+        <View style={{ padding: 30, alignItems: 'center' }}>
+          <ActivityIndicator size="large" color={COLORS.coral} />
+          <Text style={{ marginTop: 10, color: COLORS.textMuted }}>Finding shared rides...</Text>
+        </View>
+      )}
+
+      {!loading && rides.length === 0 && (
         <View style={styles.emptyState}>
-         
-           <TouchableOpacity
+          <Text style={styles.emptyStateText}>
+            No rides found from {pickup} to {destination} right now. Try again in a few minutes.
+          </Text>
+          <TouchableOpacity
             style={styles.startOwnRideButton}
             onPress={onStartOwnRide}
             activeOpacity={0.85}
@@ -1387,6 +1255,11 @@ function ResultsList({
           </TouchableOpacity>
         </View>
       )}
+
+      {!loading &&
+        rides.map((ride) => (
+          <RideCard key={ride.id} ride={ride} onPress={() => onSelectRide(ride.id)} />
+        ))}
     </View>
   );
 }
@@ -1399,7 +1272,9 @@ function RideCard({ ride, onPress }: { ride: RideMatch; onPress: () => void }) {
           <View style={styles.availableDot} />
           <Text style={styles.availableBadgeText}>AVAILABLE</Text>
         </View>
-        <Text style={styles.leavingText}>Leaving {ride.leavingInMinutes}m</Text>
+        {ride.leavingInMinutes != null && (
+          <Text style={styles.leavingText}>Leaving {ride.leavingInMinutes}m</Text>
+        )}
       </View>
 
       <View style={styles.routeRow}>
@@ -1424,15 +1299,7 @@ function RideCard({ ride, onPress }: { ride: RideMatch; onPress: () => void }) {
 
       <View style={styles.metaRow}>
         <Text style={styles.metaItem}>🚗 {ride.carName}</Text>
-        <Text style={styles.metaItem}>
-          👥 {ride.availableSeats} seats available
-        </Text>
-        <Text style={styles.metaItem}>
-          🪑 {ride.seats.total} seats
-        </Text>
-      </View>
-      <View style={styles.metaRow}>
-        {ride.ac && <Text style={styles.metaItem}>❄️ AC</Text>}
+        <Text style={styles.metaItem}>👥 {ride.availableSeats} seats available</Text>
         <Text style={styles.metaItem}>🪑 {ride.seats.total} seats</Text>
       </View>
 
@@ -1443,7 +1310,7 @@ function RideCard({ ride, onPress }: { ride: RideMatch; onPress: () => void }) {
           <Text style={styles.avatarText}>{ride.driverName.charAt(0)}</Text>
         </View>
         <Text style={styles.driverName}>{ride.driverName}</Text>
-        <Text style={styles.driverRating}>⭐ {ride.driverRating}</Text>
+        {ride.driverRating > 0 && <Text style={styles.driverRating}>⭐ {ride.driverRating}</Text>}
         <View style={{ flex: 1 }} />
         <Text style={styles.priceText}>₹{ride.pricePerRider} / rider</Text>
       </View>
@@ -1452,7 +1319,7 @@ function RideCard({ ride, onPress }: { ride: RideMatch; onPress: () => void }) {
 }
 
 // -----------------------------------------------------------------------------
-// Ride detail (map + occupants + request)
+// Ride detail
 // -----------------------------------------------------------------------------
 
 function RideDetail({
@@ -1481,24 +1348,38 @@ function RideDetail({
             <Text style={styles.avatarText}>{ride.driverName.charAt(0)}</Text>
           </View>
           <Text style={styles.driverName}>{ride.driverName}</Text>
-          <Text style={styles.driverRating}>⭐ {ride.driverRating}</Text>
+          {ride.driverRating > 0 && <Text style={styles.driverRating}>⭐ {ride.driverRating}</Text>}
           <View style={{ flex: 1 }} />
           <Text style={styles.priceText}>₹{ride.pricePerRider} / rider</Text>
         </View>
       </View>
 
-      <MockRouteMap stops={ride.stops} />
+      {Array.isArray(ride.stoppages) && ride.stoppages.length > 0 && (
+        <View style={[styles.cabCard, { marginBottom: 14 }]}>
+          <Text style={styles.cabCardTitle}>Major Stoppages</Text>
+          {ride.stoppages.map((s, idx) => (
+            <Text key={`${s.order}-${idx}`} style={styles.cabOccupant}>
+              • {s.label}
+            </Text>
+          ))}
+        </View>
+      )}
+
+      {Array.isArray(ride.stops) && ride.stops.length > 0 && <MockRouteMap stops={ride.stops} />}
 
       <View style={styles.cabCard}>
         <Text style={styles.cabCardTitle}>Current Inside the Cab</Text>
-        {ride.occupants.map((o, i) => (
-          <Text key={o.id} style={styles.cabOccupant}>
-            {i + 1}. {o.name} ({o.role})
-          </Text>
-        ))}
+        {ride.occupants.length === 0 ? (
+          <Text style={styles.cabCountText}>No passengers onboard yet. You will be the first!</Text>
+        ) : (
+          ride.occupants.map((o, i) => (
+            <Text key={o.id} style={styles.cabOccupant}>
+              {i + 1}. {o.name} ({o.role}{o.status ? ` · ${o.status}` : ''})
+            </Text>
+          ))
+        )}
         <Text style={styles.cabCountText}>
-          🪑 {ride.seats.filled} of {ride.seats.total} seats filled — Currently{' '}
-          {ride.occupants.length} people on board
+          🪑 {ride.seats.filled} of {ride.seats.total} seats filled — {ride.availableSeats} available
         </Text>
 
         <TouchableOpacity
@@ -1522,17 +1403,13 @@ function RideDetail({
 
         <Text style={styles.requestHint}>
           Your request to board at {pickup || '—'} and drop off at {destination || '—'} will be
-          sent to the driver and all passengers for approval.
+          sent for approval.
         </Text>
       </View>
     </View>
   );
 }
 
-// A lightweight, dependency-free "map" built from Views rather than a real
-// map SDK (react-native-maps needs native linking + API keys, which won't
-// run in a single-file preview). It plots the ride's stops on a card and
-// connects them with a route line, mirroring the reference design.
 function MockRouteMap({ stops }: { stops: RideStop[] }) {
   return (
     <View style={styles.mapCard}>
@@ -1543,13 +1420,11 @@ function MockRouteMap({ stops }: { stops: RideStop[] }) {
       </View>
 
       <View style={styles.mapCanvas}>
-        {/* connecting line segments between consecutive stops */}
         {stops.slice(0, -1).map((stop, i) => {
           const next = stops[i + 1];
           return <RouteSegment key={`seg-${stop.id}`} from={stop} to={next} />;
         })}
 
-        {/* stop markers */}
         {stops.map((stop) => (
           <View
             key={stop.id}
@@ -1592,8 +1467,6 @@ function LegendDot({ color, label }: { color: string; label: string }) {
 }
 
 function RouteSegment({ from, to }: { from: RideStop; to: RideStop }) {
-  // Compute a rotated bar between two percentage-based points so the
-  // segments look like connected roads without any map SDK.
   const dx = to.x - from.x;
   const dy = to.y - from.y;
   const lengthPercent = Math.sqrt(dx * dx + dy * dy);
@@ -1657,18 +1530,6 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     marginTop: -2,
   },
-  logoBadge: {
-    width: 40,
-    height: 40,
-    borderRadius: 12,
-    backgroundColor: COLORS.coral,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginRight: 12,
-  },
-  logoBadgeEmoji: {
-    fontSize: 18,
-  },
   headerTitle: {
     fontSize: 24,
     fontWeight: '800',
@@ -1679,55 +1540,16 @@ const styles = StyleSheet.create({
     color: COLORS.textMuted,
     marginTop: 2,
   },
-
-  inputRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingVertical: 4,
-  },
-  pin: {
-    width: 10,
-    height: 10,
-    borderRadius: 5,
-    marginRight: 12,
-  },
-  inputTextWrap: {
-    flex: 1,
-  },
-  inputLabel: {
-    fontSize: 11,
-    color: COLORS.textMuted,
-    marginBottom: 2,
-  },
-  input: {
-    fontSize: 15,
-    color: COLORS.text,
-    fontWeight: '600',
-    padding: 0,
-  },
-  clearX: {
-    color: COLORS.textMuted,
-    fontSize: 14,
-    paddingHorizontal: 4,
-  },
   divider: {
     height: 1,
     backgroundColor: COLORS.border,
     marginVertical: 10,
   },
-  searchRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 14,
-  },
-  searchRowWithMap: {
-    alignItems: 'stretch',
-  },
   searchInputsCol: {
     flexGrow: 1,
     flexBasis: 240,
     gap: 10,
-    marginTop:150,
+    marginTop: 150,
     justifyContent: 'center',
   },
   searchButton: {
@@ -1842,6 +1664,7 @@ const styles = StyleSheet.create({
   metaRow: {
     flexDirection: 'row',
     marginTop: 6,
+    flexWrap: 'wrap',
   },
   metaItem: {
     fontSize: 13,
@@ -1869,19 +1692,19 @@ const styles = StyleSheet.create({
     fontSize: 13,
   },
   startOwnRideButton: {
-  marginTop: 14,
-  backgroundColor: COLORS.coral,
-  borderRadius: 14,
-  paddingVertical: 14,
-  paddingHorizontal: 16,
-  alignItems: 'center',
-},
-startOwnRideButtonText: {
-  color: '#fff',
-  fontWeight: '700',
-  fontSize: 14,
-  textAlign: 'center',
-},
+    marginTop: 14,
+    backgroundColor: COLORS.coral,
+    borderRadius: 14,
+    paddingVertical: 14,
+    paddingHorizontal: 16,
+    alignItems: 'center',
+  },
+  startOwnRideButtonText: {
+    color: '#fff',
+    fontWeight: '700',
+    fontSize: 14,
+    textAlign: 'center',
+  },
   driverName: {
     fontWeight: '700',
     color: COLORS.text,
@@ -2026,7 +1849,6 @@ startOwnRideButtonText: {
     marginTop: 10,
     lineHeight: 16,
   },
-  // New container that aligns the card and the map side-by-side
   sideBySideRow: {
     flexDirection: 'row',
     flexWrap: 'wrap',
@@ -2034,14 +1856,12 @@ startOwnRideButtonText: {
     alignItems: 'stretch',
     marginTop: 14,
   },
-
-  // Adjusted card styling for a side-by-side column
   card: {
-  backgroundColor: COLORS.card,
+    backgroundColor: COLORS.card,
     borderRadius: 18,
     padding: 20,
-    width: 360,           // Fixed width that matches reference design
-    flexShrink: 0,        // Prevents shrinking
+    width: 360,
+    flexShrink: 0,
     shadowColor: '#000',
     shadowOpacity: 0.05,
     shadowRadius: 10,
@@ -2049,39 +1869,22 @@ startOwnRideButtonText: {
     elevation: 2,
     borderWidth: 1,
     borderColor: COLORS.border,
-    height: 350,          // Fixed height that matches reference design
-},
-
-  // Adjusted map wrapper to stretch across the remaining width
+    height: 350,
+  },
   pickMapWrap: {
     flexGrow: 1,
     flexBasis: 400,
-    minHeight: 480,       // Ensures the map has a solid height next to the card
+    minHeight: 480,
     borderRadius: 18,
     overflow: 'hidden',
   },
-
-   cards: { backgroundColor: colors.white, borderRadius: radius.xl, padding: spacing.xl, borderWidth: 1, borderColor: colors.border },
-  cardWide: { width: 460 },
-  cardWideCollapsed: { width: 360 },
-  cardTitle: { fontSize: 18, fontWeight: "800", color: colors.text, marginBottom:12 },
-
-  cityRow: { flexDirection: "row", alignItems: "center", gap: 6, marginBottom: -170 },
-  cityText: { fontSize: 14.5, fontWeight: "700", color: colors.text },
-  changeCity: { fontSize: 13, color: colors.brand, fontWeight: "600", marginRight: 2 },
-
+  cardTitle: { fontSize: 18, fontWeight: '800', color: colors.text, marginBottom: 12 },
+  cityRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: -170 },
+  cityText: { fontSize: 14.5, fontWeight: '700', color: colors.text },
+  changeCity: { fontSize: 13, color: colors.brand, fontWeight: '600', marginRight: 2 },
 });
+
 const screenStyles = StyleSheet.create({
-  root: { flex: 1, flexDirection: "row", backgroundColor: colors.bgApp },
-  mobileSidebarOverlay: { ...StyleSheet.absoluteFillObject, zIndex: 20, flexDirection: "row" },
-  mobileSidebarPanel: { width: 248, height: "100%" },
-  cards: { backgroundColor: colors.white, borderRadius: radius.xl, padding: spacing.xl, borderWidth: 1, borderColor: colors.border },
-  cardWide: { width: 460 },
-  cardWideCollapsed: { width: 360 },
-  cardTitle: { fontSize: 19, fontWeight: "800", color: colors.text, marginBottom: spacing.lg },
-
-  cityRow: { flexDirection: "row", alignItems: "center", gap: 6, marginBottom: spacing.lg },
-  cityText: { fontSize: 14.5, fontWeight: "700", color: colors.text },
-  changeCity: { fontSize: 13, color: colors.brand, fontWeight: "600", marginRight: 2 },
-
-})
+  mobileSidebarOverlay: { ...StyleSheet.absoluteFillObject, zIndex: 20, flexDirection: 'row' },
+  mobileSidebarPanel: { width: 248, height: '100%' },
+});

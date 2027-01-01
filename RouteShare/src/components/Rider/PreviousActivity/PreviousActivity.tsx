@@ -87,22 +87,21 @@ function mapRowToRide(row: any): Ride {
   return {
     id: String(row.id),
     rideType: row.ride_class ?? 'Ride',
-    date: formatRideDate(row.requested_at),
-    // rideRef: row.ride_code ?? `#${row.id}`,
+    date: formatRideDate(row.ride_date ?? row.requested_at),
     carImage: CAR_IMAGES[row.ride_class] ?? CAR_IMAGES['Go Mini'],
     pickupTitle: pickup.title,
     pickupSubtitle: pickup.subtitle,
     destinationTitle: destination.title,
     destinationSubtitle: destination.subtitle,
-        fare: `₹${row.price ?? 0}`,
+    fare: `₹${row.price ?? 0}`,
     paymentMethod: row.payment_method
       ? row.payment_method.charAt(0).toUpperCase() + row.payment_method.slice(1)
       : 'Cash',
     driverName: row.driver_name ?? 'Driver',
     driverRating: row.rider_given_rating != null ? `${row.rider_given_rating}` : null,
-    status: row.status,
-    driverImage: '',   // no photo column in your schema — RideCard already has this <Image> commented out
-    driverPhone: '',   // no phone column in your rides/users query — call button is already commented out too
+    status: String(row.status || '').toLowerCase(),
+    driverImage: '',
+    driverPhone: '',
     rideOptions: Array.isArray(row.ride_options) ? row.ride_options : [],
   };
 }

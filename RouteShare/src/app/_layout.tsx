@@ -7,7 +7,8 @@ import RouteTransitionOverlay from '../components/RouteTransitionOverlay';
 import JoinRequestToast from "@/components/JoinRequestToast";
 import ChatMessageToast from "@/components/ChatMessageToast";
 // import JoinRequestToast from "../components/JoinRequestToast";
-
+import { ActiveRideProvider } from '../components/context/ActiveRideContext';
+import { ActiveRideBar } from '../components/Rider/Rides/ActiveRideBar';
 export default function RootLayout() {
   const colorScheme = useColorScheme();
 
@@ -29,6 +30,7 @@ export default function RootLayout() {
     
       <ThemeProvider value={colorScheme === 'dark' ? DarkTheme : DefaultTheme}>
         <SafeAreaProvider>
+          <ActiveRideProvider>
         <Stack screenOptions={{ headerShown: false }}>
           <Stack.Screen name="index" />
           <Stack.Screen name="rider" />
@@ -37,9 +39,11 @@ export default function RootLayout() {
           <Stack.Screen name="chat" />
           <Stack.Screen name="shareRide" />
         </Stack>
+        <ActiveRideBar />
         <JoinRequestToast  />
         <ChatMessageToast />
         <RouteTransitionOverlay active={transitioning} />
+        </ActiveRideProvider>
         </SafeAreaProvider>
       </ThemeProvider>
     
